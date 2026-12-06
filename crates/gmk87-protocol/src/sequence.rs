@@ -14,6 +14,10 @@ pub enum Wait {
     Normal,
     /// Short wait used to probe for the extra 16 bytes of a 64-byte Settings Block (1 s).
     Probe,
+    /// Start Upload: the Keyboard erases flash for every Frame before it replies, which takes
+    /// far longer than 5 s for a full Upload (the vendor's reference uploader waits 50 s per reply).
+    /// Also used for the Upload's final commit.
+    Erase,
 }
 
 /// One packet to send, and what to expect back.
@@ -30,7 +34,8 @@ impl Step {
     fn new(command: Command, payload: &[u8], position: u32) -> Self {
         let packet = vendor::packet(command, payload, position).expect("sequence builds valid packets");
         let pause_before_ms = if command == Command::Commit { 100 } else { 0 };
-        Self { packet, command, pause_before_ms, wait: Wait::Normal }
+        let wait = if command == Command::StartUpload { Wait::Erase } else { Wait::Normal };
+        Self { packet, command, pause_before_ms, wait }
     }
 
     fn probing(mut self) -> Self {
@@ -88,7 +93,10 @@ pub fn upload(block: &SettingsBlock, slot1: &[Vec<u8>], slot2: &[Vec<u8>]) -> Re
     for (i, chunk) in data.chunks(MAX_PAYLOAD).enumerate() {
         steps.push(Step::new(Command::FrameData, chunk, (i * MAX_PAYLOAD) as u32));
     }
-    steps.push(Step::new(Command::Commit, &[], 0));
+    // The final commit may also wait on flash; waiting longer costs nothing.
+    let mut commit = Step::new(Command::Commit, &[], 0);
+    commit.wait = Wait::Erase;
+    steps.push(commit);
     Ok(steps)
 }
 
@@ -138,5 +146,17 @@ mod tests {
         let write = &steps[2];
         assert_eq!(write.command, Command::WriteSettings);
         assert_eq!((write.packet[8 + 34], write.packet[8 + 46]), (2, 1));
+    }
+
+    #[test]
+    fn start_upload_waits_for_the_erase() {
+        let block = SettingsBlock::from_bytes(&[0; LONG_LEN]).unwrap();
+        let frame = vec![0u8; crate::frames::FRAME_BYTES];
+        let steps = upload(&block, &[frame], &[]).unwrap();
+        let last = steps.len() - 1;
+        for (i, s) in steps.iter().enumerate() {
+            let expected = if s.command == Command::StartUpload || i == last { Wait::Erase } else { Wait::Normal };
+            assert_eq!(s.wait, expected, "step {i} {:?}", s.command);
+        }
     }
 }

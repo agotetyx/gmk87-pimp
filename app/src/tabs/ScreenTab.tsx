@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animation } from "../components/Animation";
 import { ImportDialog } from "../components/ImportDialog";
-import { DeviceStatus, applySettings } from "../lib/device";
+import { DeviceStatus, applySettings, refresh } from "../lib/device";
 import {
   Design, ImageInfo, MAX_FRAMES, MIN_DELAY, SlotRecord, deleteDesign, inspectImage, listDesigns, pickImage,
   renameDesign, slotRecord, uploadSlots,
@@ -107,17 +107,23 @@ export function ScreenTab({ status }: { status: DeviceStatus }) {
     <div className="stack wide">
       {!connected && <p className="note">Connect the keyboard with its cable to send designs. You can still build your Library.</p>}
 
-      {connected && settings && (
+      {connected && (
         <section className="card">
           <h2>Screen shows</h2>
-          <div className="segmented">
-            {SOURCES.map((s) => (
-              <button key={s.value} disabled={locked} className={settings.screenSource === s.value ? "active" : ""}
-                onClick={() => applySettings({ screenSource: s.value })}>
-                {s.label}
-              </button>
-            ))}
-          </div>
+          {settings ? (
+            <div className="segmented">
+              {SOURCES.map((s) => (
+                <button key={s.value} disabled={locked} className={settings.screenSource === s.value ? "active" : ""}
+                  onClick={() => applySettings({ screenSource: s.value })}>
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="muted">
+              The keyboard's settings haven't been read yet. <button onClick={refresh}>Read settings</button>
+            </p>
+          )}
         </section>
       )}
 
@@ -179,10 +185,17 @@ export function ScreenTab({ status }: { status: DeviceStatus }) {
             </div>
           </div>
         )}
-        {progress && (
-          <div className="progress">
-            <div style={{ width: `${(progress.done / progress.total) * 100}%` }} />
-          </div>
+        {sending && (
+          <>
+            <div className="progress">
+              <div style={{ width: `${progress ? (progress.done / progress.total) * 100 : 0}%` }} />
+            </div>
+            <p className="muted small">
+              {!progress || progress.done < 8
+                ? "Preparing the keyboard's memory. For many frames this can take up to a minute."
+                : `Sending… ${Math.round((progress.done / progress.total) * 100)}%`}
+            </p>
+          </>
         )}
         {error && <p className="error">{error}</p>}
       </section>

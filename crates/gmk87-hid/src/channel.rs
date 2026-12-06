@@ -10,6 +10,8 @@ use gmk87_protocol::{sequence, via};
 
 const NORMAL_WAIT: Duration = Duration::from_secs(5);
 const PROBE_WAIT: Duration = Duration::from_secs(1);
+/// Erasing flash for 86 Frames: generous, like the reference uploader's 50 s per reply.
+const ERASE_WAIT: Duration = Duration::from_secs(120);
 const VIA_WAIT: Duration = Duration::from_millis(600);
 
 #[derive(Debug)]
@@ -91,7 +93,9 @@ impl<Io: ReportIo> VendorChannel<Io> {
         let wait = match step.wait {
             Wait::Normal => NORMAL_WAIT,
             Wait::Probe => PROBE_WAIT,
+            Wait::Erase => ERASE_WAIT,
         };
+        let started = Instant::now();
         let deadline = Instant::now() + wait;
         while let Some(left) = deadline.checked_duration_since(Instant::now()) {
             let Some(report) = self.io.read(left)? else { break };
@@ -99,6 +103,9 @@ impl<Io: ReportIo> VendorChannel<Io> {
                 Some(reply) if reply.answers(step.command) => {
                     if reply.is_error() {
                         return Err(ChannelError::Rejected { command, position });
+                    }
+                    if started.elapsed() > Duration::from_secs(1) {
+                        eprintln!("[gmk87] command {command:#04x} took {} ms", started.elapsed().as_millis());
                     }
                     return Ok(reply);
                 }

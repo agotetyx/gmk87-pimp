@@ -493,7 +493,10 @@ fn upload(s: &mut Session, job: &UploadJob, publish: &impl Fn(DeviceStatus)) -> 
 
 fn describe(e: &ChannelError) -> String {
     match e {
-        ChannelError::Timeout { .. } => format!("{e}. Is VIA or the vendor app open? Close them and refresh."),
+        ChannelError::Timeout { command: 0x23, .. } => {
+            "the keyboard didn't finish preparing its memory for the images in time".into()
+        }
+        ChannelError::Timeout { .. } => format!("{e}. Is VIA or the vendor app open? Close them and refresh"),
         _ => e.to_string(),
     }
 }
