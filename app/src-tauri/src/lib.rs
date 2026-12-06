@@ -2,7 +2,7 @@ mod device;
 
 use std::sync::Mutex;
 
-use device::{DeviceHandle, DeviceStatus, Request};
+use device::{DeviceHandle, DeviceStatus, Request, SettingsPatch};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -23,6 +23,11 @@ fn refresh(device: State<'_, DeviceHandle>) {
 #[tauri::command]
 fn sync_clock(device: State<'_, DeviceHandle>) {
     device.send(Request::SyncClock);
+}
+
+#[tauri::command]
+fn apply_settings(device: State<'_, DeviceHandle>, patch: SettingsPatch) {
+    device.send(Request::Apply(patch));
 }
 
 fn status_line(s: &DeviceStatus) -> String {
@@ -82,7 +87,7 @@ pub fn run() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![get_status, refresh, sync_clock])
+        .invoke_handler(tauri::generate_handler![get_status, refresh, sync_clock, apply_settings])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

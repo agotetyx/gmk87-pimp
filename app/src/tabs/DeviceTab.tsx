@@ -45,7 +45,7 @@ export function DeviceTab({ status }: { status: DeviceStatus }) {
           <dl>
             <dt>Key Lighting</dt>
             <dd>
-              {EFFECTS[s.effect] ?? `Effect ${s.effect}`} · brightness {s.brightness}/9 · speed {s.speed} ·{" "}
+              {EFFECTS[s.effect]?.name ?? `Effect ${s.effect}`} · brightness {s.brightness}/9 · speed {s.speed} ·{" "}
               {s.rainbow ? "rainbow" : <Swatch rgb={s.color} />}
             </dd>
             <dt>Logo Bar</dt>

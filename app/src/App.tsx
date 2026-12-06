@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useDeviceStatus } from "./lib/device";
 import { DeviceTab } from "./tabs/DeviceTab";
+import { LightingTab } from "./tabs/LightingTab";
 import "./App.css";
 
 const TABS = ["Lighting", "Screen & Designs", "Keymap", "Device"] as const;
@@ -8,7 +9,7 @@ type Tab = (typeof TABS)[number];
 
 export default function App() {
   const status = useDeviceStatus();
-  const [tab, setTab] = useState<Tab>("Device");
+  const [tab, setTab] = useState<Tab>("Lighting");
 
   const badge =
     status.state === "connected"
@@ -31,8 +32,9 @@ export default function App() {
         ))}
       </nav>
       <main>
+        {tab === "Lighting" && <LightingTab status={status} />}
         {tab === "Device" && <DeviceTab status={status} />}
-        {tab !== "Device" && <p className="muted">{tab} is coming in the next milestone.</p>}
+        {(tab === "Screen & Designs" || tab === "Keymap") && <p className="muted">{tab} is coming in a later milestone.</p>}
       </main>
     </div>
   );

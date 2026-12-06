@@ -12,12 +12,16 @@ use gmk87_hid::{discover, ChannelError, VendorChannel, ViaChannel};
 use gmk87_protocol::device::{access, needs_selector_repair, Access, FirmwareLine};
 use gmk87_protocol::settings::{ClockTime, ScreenSource, SettingsBlock};
 use hidapi::{HidApi, HidDevice};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(1500);
 /// Automatic clock sync on connect happens at most this often: every write erases a flash page,
 /// and a flaky cable or hub can make the Keyboard reconnect every few seconds.
 const AUTO_SYNC_EVERY: Duration = Duration::from_secs(30 * 60);
+/// Reconnects within [`STORM_WINDOW`] that mark the connection unstable. While unstable the app
+/// refuses to write (a write landing on a drop is lost, seen at Gate C).
+const STORM_RECONNECTS: usize = 3;
+const STORM_WINDOW: Duration = Duration::from_secs(60);
 
 /// What the UI shows about the Keyboard.
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -36,6 +40,8 @@ pub enum DeviceStatus {
         selector_repaired: bool,
         settings: Option<SettingsView>,
         last_clock_sync: Option<String>,
+        unstable: bool,
+        busy: bool,
         error: Option<String>,
     },
 }
@@ -93,10 +99,44 @@ impl From<&SettingsBlock> for SettingsView {
     }
 }
 
+/// Lighting and Win-lock changes from the UI. Unset fields keep the Keyboard's current value.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsPatch {
+    pub effect: Option<u8>,
+    pub brightness: Option<u8>,
+    pub speed: Option<u8>,
+    pub reverse_direction: Option<bool>,
+    pub rainbow: Option<bool>,
+    pub color: Option<[u8; 3]>,
+    pub win_lock: Option<bool>,
+    pub logo_mode: Option<u8>,
+    pub logo_brightness: Option<u8>,
+    pub logo_rainbow: Option<bool>,
+    pub logo_color: Option<u8>,
+}
+
+impl SettingsPatch {
+    fn apply(&self, b: &mut SettingsBlock) {
+        if let Some(v) = self.effect { b.set_effect(v) }
+        if let Some(v) = self.brightness { b.set_brightness(v) }
+        if let Some(v) = self.speed { b.set_speed(v) }
+        if let Some(v) = self.reverse_direction { b.set_reverse_direction(v) }
+        if let Some(v) = self.rainbow { b.set_rainbow(v) }
+        if let Some(v) = self.color { b.set_color(v) }
+        if let Some(v) = self.win_lock { b.set_win_lock(v) }
+        if let Some(v) = self.logo_mode { b.set_logo_mode(v) }
+        if let Some(v) = self.logo_brightness { b.set_logo_brightness(v) }
+        if let Some(v) = self.logo_rainbow { b.set_logo_rainbow(v) }
+        if let Some(v) = self.logo_color { b.set_logo_color(v) }
+    }
+}
+
 /// Requests the UI can make of the worker.
 pub enum Request {
     Refresh,
     SyncClock,
+    Apply(SettingsPatch),
 }
 
 /// Handle used by Tauri commands.
@@ -119,6 +159,7 @@ struct Session {
     selector_repaired: bool,
     settings: Option<SettingsBlock>,
     last_clock_sync: Option<String>,
+    unstable: bool,
     error: Option<String>,
     firmware: String,
 }
@@ -132,6 +173,8 @@ impl Session {
             selector_repaired: self.selector_repaired,
             settings: self.settings.as_ref().map(SettingsView::from),
             last_clock_sync: self.last_clock_sync.clone(),
+            unstable: self.unstable,
+            busy: false,
             error: self.error.clone(),
         }
     }
@@ -171,6 +214,7 @@ fn run(rx: Receiver<Request>, publish: impl Fn(DeviceStatus)) {
     let mut session: Option<Session> = None;
     let mut last = None;
     let mut last_auto_sync: Option<Instant> = None;
+    let mut connects: Vec<Instant> = Vec::new();
 
     loop {
         let request = match rx.recv_timeout(POLL_INTERVAL) {
@@ -179,7 +223,14 @@ fn run(rx: Receiver<Request>, publish: impl Fn(DeviceStatus)) {
             Err(RecvTimeoutError::Disconnected) => return,
         };
 
-        let status = poll(&mut api, &mut session, &mut last_auto_sync, request);
+        // Show "working" while a request runs; the next status clears it.
+        if request.is_some()
+            && let Some(DeviceStatus::Connected { busy, .. }) = last.as_mut()
+        {
+            *busy = true;
+            publish(last.clone().expect("just matched"));
+        }
+        let status = poll(&mut api, &mut session, &mut last_auto_sync, &mut connects, request);
         if last.as_ref() != Some(&status) {
             publish(status.clone());
             last = Some(status);
@@ -187,7 +238,13 @@ fn run(rx: Receiver<Request>, publish: impl Fn(DeviceStatus)) {
     }
 }
 
-fn poll(api: &mut HidApi, session: &mut Option<Session>, last_auto_sync: &mut Option<Instant>, request: Option<Request>) -> DeviceStatus {
+fn poll(
+    api: &mut HidApi,
+    session: &mut Option<Session>,
+    last_auto_sync: &mut Option<Instant>,
+    connects: &mut Vec<Instant>,
+    request: Option<Request>,
+) -> DeviceStatus {
     let found = match discover(api) {
         Ok(f) => f,
         Err(e) => {
@@ -202,8 +259,11 @@ fn poll(api: &mut HidApi, session: &mut Option<Session>, last_auto_sync: &mut Op
 
     let key = (kb.bcd_device, kb.vendor_path().unwrap_or_default().to_owned());
     if session.as_ref().map(|s| &s.key) != Some(&key) {
-        let auto_sync = last_auto_sync.is_none_or(|t| t.elapsed() >= AUTO_SYNC_EVERY);
-        let s = connect(api, kb, key, auto_sync);
+        connects.retain(|t| t.elapsed() < STORM_WINDOW);
+        connects.push(Instant::now());
+        let unstable = connects.len() >= STORM_RECONNECTS;
+        let auto_sync = !unstable && last_auto_sync.is_none_or(|t| t.elapsed() >= AUTO_SYNC_EVERY);
+        let s = connect(api, kb, key, auto_sync, unstable);
         if s.last_clock_sync.is_some() {
             *last_auto_sync = Some(Instant::now());
         }
@@ -220,6 +280,10 @@ fn poll(api: &mut HidApi, session: &mut Option<Session>, last_auto_sync: &mut Op
             s.error = None;
             sync_clock(s);
         }
+        Some(Request::Apply(patch)) => {
+            s.error = None;
+            apply(s, &patch);
+        }
         None => {}
     }
     s.status()
@@ -233,7 +297,7 @@ fn open(api: &HidApi, path: Option<&str>) -> Result<HidDevice, String> {
 
 /// The approved connect handshake: VIA version (Gate A), Settings Block read (Gate A),
 /// clock sync with selector repair (Gate B) when `auto_sync` allows it.
-fn connect(api: &HidApi, kb: &gmk87_hid::KeyboardFound, key: (u16, String), auto_sync: bool) -> Session {
+fn connect(api: &HidApi, kb: &gmk87_hid::KeyboardFound, key: (u16, String), auto_sync: bool, unstable: bool) -> Session {
     let mut s = Session {
         key,
         line: None,
@@ -242,6 +306,7 @@ fn connect(api: &HidApi, kb: &gmk87_hid::KeyboardFound, key: (u16, String), auto
         selector_repaired: false,
         settings: None,
         last_clock_sync: None,
+        unstable,
         error: None,
         firmware: kb.firmware_label(),
     };
@@ -266,7 +331,7 @@ fn connect(api: &HidApi, kb: &gmk87_hid::KeyboardFound, key: (u16, String), auto
             s.selector_repaired = needs_selector_repair(s.via_protocol, block);
         }
         // A damaged selector is repaired by any full write, so it overrides the rate limit.
-        if auto_sync || s.selector_repaired {
+        if auto_sync || (s.selector_repaired && !unstable) {
             sync_clock(&mut s);
         }
         if s.selector_repaired
@@ -287,20 +352,51 @@ fn refresh(s: &mut Session) {
     }
 }
 
-fn sync_clock(s: &mut Session) {
+/// Read the Keyboard's live state, change it, write the whole block, read back.
+/// The fresh read keeps changes made on the Keyboard itself (Fn shortcuts) since our last read.
+fn write_with(s: &mut Session, change: impl FnOnce(&mut SettingsBlock)) -> Result<SettingsBlock, String> {
     if s.line.is_none() {
-        s.error = Some("This firmware is read-only in this version of the app.".into());
-        return;
+        return Err("This firmware is read-only in this version of the app.".into());
     }
-    let (Some(vendor), Some(block)) = (s.vendor.as_mut(), s.settings.as_ref()) else { return };
-    let mut block = block.clone();
-    block.set_clock(now_as_clock());
-    match vendor.write_settings(&block) {
-        Ok(()) => {
-            s.last_clock_sync = Some(Local::now().format("%H:%M:%S").to_string());
-            refresh(s);
+    if s.unstable {
+        return Err("The keyboard keeps reconnecting, so changes are paused. Check the cable (plug it straight into the computer, not a hub) and wait a minute.".into());
+    }
+    refresh(s);
+    if let Some(e) = s.error.take() {
+        return Err(e);
+    }
+    let (Some(vendor), Some(current)) = (s.vendor.as_mut(), s.settings.as_ref()) else {
+        return Err("Settings not read yet.".into());
+    };
+    let mut block = current.clone();
+    change(&mut block);
+    vendor.write_settings(&block).map_err(|e| describe(&e))?;
+    refresh(s);
+    if let Some(e) = s.error.take() {
+        return Err(e);
+    }
+    Ok(block)
+}
+
+fn sync_clock(s: &mut Session) {
+    match write_with(s, |b| b.set_clock(now_as_clock())) {
+        Ok(_) => s.last_clock_sync = Some(Local::now().format("%H:%M:%S").to_string()),
+        Err(e) => s.error = Some(e),
+    }
+}
+
+fn apply(s: &mut Session, patch: &SettingsPatch) {
+    match write_with(s, |b| patch.apply(b)) {
+        Ok(written) => {
+            // Everything but the clock (which the firmware keeps ticking) must read back as written.
+            let read = s.settings.as_ref().map(|b| b.as_bytes().to_vec()).unwrap_or_default();
+            let clock = 35..42;
+            let mismatch = written.as_bytes().iter().zip(&read).enumerate().any(|(i, (w, r))| !clock.contains(&i) && w != r);
+            if mismatch {
+                s.error = Some("The keyboard didn't keep every change. Re-read and try again.".into());
+            }
         }
-        Err(e) => s.error = Some(describe(&e)),
+        Err(e) => s.error = Some(e),
     }
 }
 

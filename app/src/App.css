@@ -50,3 +50,18 @@ details { margin-bottom: 12px; }
 .empty { text-align: center; margin-top: 80px; color: var(--muted); }
 .empty h2 { color: initial; }
 .muted { color: var(--muted); }
+
+h3 { font-size: 13px; margin: 4px 0; color: var(--muted); font-weight: 600; }
+.small { font-size: 12px; }
+.effects { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; margin-bottom: 14px; }
+.effect { text-align: left; }
+.effect.active, .logo-swatch.active { outline: 2px solid var(--accent); outline-offset: 1px; }
+.controls { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.row { display: flex; align-items: center; gap: 8px; }
+.slider { display: grid; grid-template-columns: 90px auto 1fr auto; align-items: center; gap: 8px; max-width: 460px; }
+.slider input { width: 100%; accent-color: var(--accent); }
+.slider .value { min-width: 1.5em; text-align: right; }
+.swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+.logo-swatch { width: 30px; height: 30px; padding: 0; border-radius: 8px; font-size: 10px; }
+input[type="color"] { width: 44px; height: 28px; border: 1px solid var(--border); border-radius: 6px; background: none; padding: 2px; }
+select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--card); color: inherit; }
