@@ -159,7 +159,7 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
 | `0x01` | Get protocol version | 9 or 11 |
 | `0x11` | Get layer count | 4 |
 | `0x12` | Read keymap buffer (offset hi, lo, size ≤28) | matrix **8 rows × 15 cols**, 2 bytes per key, big-endian |
-| `0x05` | Set one keycode (layer, row, col, hi, lo) | persists immediately |
+| `0x05` | Set one keycode (layer, row, col, hi, lo) | persists immediately; **confirmed on V0112 at Gate E** (survives unplugging) |
 | `0x08` / `0x07` / `0x09` | Custom value get / set / save | V0112 lighting: channel 3; ids 1 brightness, 2 effect, 3 speed, 4 hue+sat |
 
 **Never sent:** `0x0B` bootloader jump, `0x0A` EEPROM reset, `0x13` set keymap buffer (on V0112 it acts as a single-key write [GC]), `0x06` clear-all.
