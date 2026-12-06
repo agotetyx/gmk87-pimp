@@ -5,5 +5,6 @@ The app only ever talks to a device whose USB product string is "ZUOYA GMK87" (V
 ## Consequences
 
 - Writes are allowed only on firmware versions we support (V0112, and V0104-line behaviour); other versions are read-only.
-- Slots are capped at 36 Frames in total until a higher limit is tested.
+- Slots are capped at 86 Frames in total, the most seen working on the owner's Keyboard (30 + 56, 2026-12-06). Raised from 36.
+- Logo Bar mode 4 is never written: it makes the whole Keyboard blink one colour.
 - The first use of any write path on a real Keyboard needs the owner's explicit approval.

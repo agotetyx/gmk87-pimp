@@ -30,8 +30,20 @@ _Avoid_: config frame, lighting frame, config
 The per-key RGB lighting, set by choosing one of the Keyboard's built-in effects plus its brightness, speed, direction and colour.
 _Avoid_: underglow, RGB, backlight
 
+**Effect**:
+One of the Keyboard's 19 built-in Key Lighting animations, either Reactive or Ambient (or Off).
+_Avoid_: pattern, mode (Logo Bar modes are separate), preset
+
+**Reactive Effect**:
+An Effect whose lights respond to typing: Slowly Off, Stone, Laser, Trigger Colour, Centre Spread.
+_Avoid_: interactive, typing effect
+
+**Ambient Effect**:
+An Effect that animates on its own, whatever you type.
+_Avoid_: non-reactive, passive, static (Light is just one Ambient Effect)
+
 **Logo Bar**:
-The three-LED light strip separate from the keys, with its own mode, saturation and colour preset.
+The three-LED light strip separate from the keys, with its own mode, brightness and colour preset. Its brightness doesn't apply in the fixed-colour mode.
 _Avoid_: Big LED, LED, indicator
 
 ## Screen

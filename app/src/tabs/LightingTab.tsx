@@ -54,6 +54,7 @@ export function LightingTab({ status }: { status: DeviceStatus }) {
   const locked = !connected.writable || connected.unstable;
   const effect = EFFECTS[view.effect];
   const usesColor = effect?.color === "custom";
+  const logoMode = LOGO_MODES.find((m) => m.value === view.logoMode);
 
   return (
     <div className="stack">
@@ -61,13 +62,12 @@ export function LightingTab({ status }: { status: DeviceStatus }) {
 
       <section className="card">
         <h2>Key Lighting</h2>
-        <div className="effects">
-          {EFFECTS.map((e, i) => (
-            <button key={e.name} disabled={locked} className={i === view.effect ? "effect active" : "effect"} onClick={() => change({ effect: i })}>
-              {e.name}
-            </button>
-          ))}
-        </div>
+        <EffectGroup title="Reactive" hint="Respond to your typing" reactive locked={locked} current={view.effect} onPick={(i) => change({ effect: i })} />
+        <EffectGroup title="Ambient" hint="Animate on their own" reactive={false} locked={locked} current={view.effect} onPick={(i) => change({ effect: i })} />
+        <label className="row off-toggle">
+          <input type="checkbox" checked={view.effect === 0} disabled={locked} onChange={(e) => change({ effect: e.target.checked ? 0 : 6 })} />
+          Key Lighting off
+        </label>
 
         <div className="controls">
           <Slider label="Brightness" min={0} max={9} value={view.brightness} disabled={locked} onChange={(v) => change({ brightness: v })} />
@@ -108,10 +108,15 @@ export function LightingTab({ status }: { status: DeviceStatus }) {
           <label className="row">
             Mode
             <select value={view.logoMode} disabled={locked} onChange={(e) => change({ logoMode: Number(e.target.value) })}>
-              {LOGO_MODES.map((m, i) => <option key={m} value={i}>{m}</option>)}
+              {LOGO_MODES.map((m) => <option key={m.value} value={m.value}>{m.name}</option>)}
+              {!logoMode && <option value={view.logoMode} disabled>Mode {view.logoMode} (not supported)</option>}
             </select>
           </label>
-          <Slider label="Brightness" min={0} max={9} value={view.logoBrightness} disabled={locked} ends={["Off", "Max"]} onChange={(v) => change({ logoBrightness: v })} />
+          <Slider
+            label="Brightness" min={0} max={9} value={view.logoBrightness} disabled={locked || logoMode?.brightness === false}
+            ends={["Off", "Max"]} onChange={(v) => change({ logoBrightness: v })}
+          />
+          {logoMode?.brightness === false && <p className="muted small">Brightness doesn't apply in {logoMode.name} mode.</p>}
           <label className="row">
             <input type="checkbox" checked={view.logoRainbow} disabled={locked} onChange={(e) => change({ logoRainbow: e.target.checked })} />
             Rainbow
@@ -130,7 +135,7 @@ export function LightingTab({ status }: { status: DeviceStatus }) {
             </div>
           )}
         </div>
-        <p className="muted small">Mode names come from another project and haven't been checked on this keyboard yet.</p>
+        <p className="muted small">Some mode names come from another project and haven't all been checked on this keyboard yet.</p>
       </section>
 
       <section className="card">
@@ -162,5 +167,25 @@ function Slider(props: {
         onChange={(e) => props.onChange(Number(e.target.value))} />
       {props.ends ? <span className="muted small">{props.ends[1]}</span> : <span className="value">{props.value}</span>}
     </label>
+  );
+}
+
+function EffectGroup(props: {
+  title: string; hint: string; reactive: boolean; locked: boolean; current: number; onPick: (i: number) => void;
+}) {
+  const items = EFFECTS.map((e, i) => ({ ...e, i })).filter((e) => e.i !== 0 && Boolean(e.reactive) === props.reactive);
+  return (
+    <div className="effect-group">
+      <h3>
+        {props.title} <span className="muted small">· {props.hint}</span>
+      </h3>
+      <div className="effects">
+        {items.map((e) => (
+          <button key={e.name} disabled={props.locked} className={e.i === props.current ? "effect active" : "effect"} onClick={() => props.onPick(e.i)}>
+            {e.name}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

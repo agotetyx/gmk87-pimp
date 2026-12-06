@@ -69,8 +69,11 @@ export const applySettings = (patch: SettingsPatch) => invoke("apply_settings", 
 /** How an effect uses colour (GMK87Control's static analysis, not yet confirmed on the device). */
 export type ColorUse = "none" | "custom" | "rainbow" | "palette";
 
-/** Key Lighting effects: vendor VIA definition names (protocol.md §4.1). */
-export const EFFECTS: { name: string; color: ColorUse }[] = [
+/**
+ * Key Lighting effects: vendor VIA definition names (protocol.md §4.1).
+ * `reactive`: the lights respond to typing (confirmed on the owner's Keyboard, 2026-12-06).
+ */
+export const EFFECTS: { name: string; color: ColorUse; reactive?: boolean }[] = [
   { name: "Off", color: "none" },
   { name: "Wave", color: "custom" },
   { name: "Colour Cloud", color: "custom" },
@@ -78,9 +81,9 @@ export const EFFECTS: { name: string; color: ColorUse }[] = [
   { name: "Mix Colour", color: "rainbow" },
   { name: "Breathe", color: "custom" },
   { name: "Light", color: "custom" },
-  { name: "Slowly Off", color: "custom" },
-  { name: "Stone", color: "custom" },
-  { name: "Laser", color: "custom" },
+  { name: "Slowly Off", color: "custom", reactive: true },
+  { name: "Stone", color: "custom", reactive: true },
+  { name: "Laser", color: "custom", reactive: true },
   { name: "Starry", color: "custom" },
   { name: "Flowers Open", color: "rainbow" },
   { name: "Traverse", color: "rainbow" },
@@ -88,17 +91,20 @@ export const EFFECTS: { name: string; color: ColorUse }[] = [
   { name: "Meteor", color: "custom" },
   { name: "Rain", color: "custom" },
   { name: "Scan", color: "custom" },
-  { name: "Trigger Colour", color: "palette" },
-  { name: "Centre Spread", color: "rainbow" },
+  { name: "Trigger Colour", color: "palette", reactive: true },
+  { name: "Centre Spread", color: "rainbow", reactive: true },
 ];
 
-/** Logo Bar modes (names from gmk87-node, unverified). */
-export const LOGO_MODES = [
-  "Blinking, one colour",
-  "Pulse rainbow",
-  "Blinking, one colour (alt)",
-  "Fixed colour",
-  "Fixed colour (alt)",
+/**
+ * Logo Bar modes, by firmware value. Names from gmk87-node; "Fixed colour" checked on the owner's
+ * Keyboard (brightness has no effect in it). Mode 4 makes the whole Keyboard blink one colour,
+ * so the app never offers it.
+ */
+export const LOGO_MODES: { value: number; name: string; brightness: boolean }[] = [
+  { value: 0, name: "Blinking, one colour", brightness: true },
+  { value: 1, name: "Pulse rainbow", brightness: true },
+  { value: 2, name: "Blinking, one colour (alt)", brightness: true },
+  { value: 3, name: "Fixed colour", brightness: false },
 ];
 
 /** Logo Bar colour presets. */

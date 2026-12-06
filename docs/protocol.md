@@ -83,8 +83,8 @@ byte  8-63  payload (zero-padded)
 | 5 | Rainbow | write `0xFF` for on, `0` for off | [GC] |
 | 6, 7, 8 | Colour R, G, B | 0–255 | [GC] |
 | 21 | Win-lock | 0 / 1 | [GC][mods] |
-| 28 | Logo Bar mode | 0–4 (names unverified) | [GC] |
-| 29 | Logo Bar brightness | 0–9, 0 = off (gmk87-node called it "saturation") | [GC] tested 2026-10-12 |
+| 28 | Logo Bar mode | 0–3 written. 3 = fixed colour (brightness ignored). 4 makes the whole Keyboard blink one colour: never written | [GC], owner's Keyboard |
+| 29 | Logo Bar brightness | 0–9, 0 = off; no effect in mode 3 (gmk87-node called it "saturation") | [GC], owner's Keyboard |
 | 31 | Logo Bar rainbow | 0 / 1 | [GC] |
 | 32 | Logo Bar colour preset | 0–8 | [GC] |
 | 33 | Screen Source | 0 Built-in Clock, 1 Slot 1, 2 Slot 2 | [GC][mods] |
@@ -129,7 +129,7 @@ The firmware starts a fresh, erased flash slot at each write, so any byte not wr
 | 240×135, RGB565, **high byte first** | [cap][GC]; a C spec saying little-endian is contradicted by every working uploader |
 | Each Frame padded to 65 536 bytes (64 800 used) | reference.py, [GC] |
 | Stream = Slot 1 frames, then Slot 2 frames; byte position = offset into that stream | reference.py, [GC] |
-| **App cap: 36 Frames in total** (gmk87-mods saw 90 on V0109) | ADR 0003 |
+| **App cap: 86 Frames in total** (seen working on the owner's Keyboard; gmk87-mods saw 90 on V0109) | ADR 0003 |
 | Upload replaces **both** Slots; images can't be read back | [cap][GC] |
 | About 5.2 s for 2 Frames (2 341 packets) | [cap] |
 | Cable only ("Only the wired mode upload is supported!") | [exe] `lan_en.xml` |
@@ -174,9 +174,11 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
 - The clock bytes read back are the time of the last write, not live time.
 - VIA channel 3 reads back the same effect (18), brightness (9) and speed (2) as the Settings Block: **one lighting store, two views**. VIA's hue byte (39) equals block offset 9, so offset 9 is the VIA hue; VIA saturation read 255.
 
+- Reactive Effects (respond to typing), confirmed by the owner: 7 Slowly Off, 8 Stone, 9 Laser, 17 Trigger Colour, 18 Centre Spread.
+
 ## 8. Open points (resolved during the build, with approval)
 
 1. **First Upload on V0112.** Nobody has confirmed it yet.
 2. **Speed range:** 0–4 [GC] vs 0–9 [gmk87-node]. We'll read the current value and test.
-3. **Which lighting path takes priority on V0112** when VIA channel 3 and the Settings Block disagree.
-4. **Logo Bar mode names.**
+3. ~~Which lighting path takes priority on V0112.~~ Resolved: one store; Settings Block writes apply live (Gate C).
+4. **Logo Bar mode names** for modes 0–2.

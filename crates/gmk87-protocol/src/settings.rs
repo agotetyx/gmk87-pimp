@@ -36,7 +36,9 @@ pub const MAX_EFFECT: u8 = 18;
 pub const MAX_BRIGHTNESS: u8 = 9;
 /// Raw speed: 0 is fastest. GMK87Control saw 0–4 on V0112; gmk87-node allowed 0–9 (protocol §7.2).
 pub const MAX_SPEED: u8 = 4;
-pub const MAX_LOGO_MODE: u8 = 4;
+/// Logo Bar mode 4 exists but makes the whole Keyboard blink one colour (seen on the owner's
+/// Keyboard, 2026-12-06), so the app writes at most 3.
+pub const MAX_LOGO_MODE: u8 = 3;
 pub const MAX_LOGO_BRIGHTNESS: u8 = 9;
 pub const MAX_LOGO_COLOR: u8 = 8;
 pub const MIN_FRAME_DELAY_MS: u16 = 60;

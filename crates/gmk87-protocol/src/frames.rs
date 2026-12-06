@@ -7,8 +7,9 @@ pub const HEIGHT: usize = 135;
 pub const PIXEL_BYTES: usize = WIDTH * HEIGHT * 2;
 /// Bytes one Frame occupies in the Upload stream: pixel data padded to 64 KiB.
 pub const FRAME_BYTES: usize = (PIXEL_BYTES + 0x7FFF) & !0x7FFF;
-/// The app's cap on Frames across both Slots until a higher limit is tested (ADR 0003).
-pub const MAX_TOTAL_FRAMES: usize = 36;
+/// The app's cap on Frames across both Slots: the owner's Keyboard was seen running 30 + 56
+/// (ADR 0003). Higher may work but is untested.
+pub const MAX_TOTAL_FRAMES: usize = 86;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FrameError {
@@ -66,7 +67,7 @@ mod tests {
     #[test]
     fn limits_are_enforced() {
         let f = || vec![0; FRAME_BYTES];
-        assert_eq!(stream(&vec![f(); 20], &vec![f(); 17]), Err(FrameError::TooManyFrames(37)));
+        assert_eq!(stream(&vec![f(); 30], &vec![f(); 57]), Err(FrameError::TooManyFrames(87)));
         assert!(stream(&vec![f(); 20], &vec![f(); 16]).is_ok());
         assert!(matches!(stream(&[vec![0; 10]], &[]), Err(FrameError::WrongFrameSize { slot: 1, index: 0, len: 10 })));
     }
