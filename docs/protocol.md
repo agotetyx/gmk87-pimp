@@ -100,10 +100,13 @@ byte  8-63  payload (zero-padded)
 
 ### 4.2 Read
 
+Matches the captures exactly (`tests/golden.rs`):
+
 ```
 01
 03 ×9 (4 zero bytes at 0,4,…,32), 03 (1 zero byte at 36)
 02
+05 (1 zero byte at 0)       → reply ignored
 05 ×12 (pos 0..44)          → 48 bytes
 05 ×4  (pos 48..60, 1 s timeout each) → bytes 48-63; a timeout means a 48-byte block (V0104)
 ```
@@ -132,15 +135,17 @@ The firmware starts a fresh, erased flash slot at each write, so any byte not wr
 | Cable only ("Only the wired mode upload is supported!") | [exe] `lan_en.xml` |
 | **Untested on V0112** | [GC] README → first Upload needs approval |
 
-Sequence ([exe] `fcn.004ac310` order + [GC]):
+Sequence, exactly as the vendor app sends it in the captures [cap] (`tests/golden.rs`). The extra leading `01` is the vendor app's own; there is **no** `01` after `23`. GMK87Control and reference.py send one there, and our earlier reading of the exe's call order suggested it, but the capture is the stronger evidence:
 
 ```
-Write Settings Block (with new frame counts, frame delay, Screen Source)   §4.3
-23
 01
-21 × N   (56 bytes each, pos += 56)
+01, 06…, 02        write Settings Block (new frame counts, frame delay, Screen Source)   §4.3
+23
+21 × N             56 bytes each, pos += 56 (last packet shorter)
 02
 ```
+
+The vendor app leaves stale bytes after the payload in short packets, and its checksum covers them. The firmware evidently ignores bytes past the stated length, so we zero-pad.
 
 Clock sync = read the block, set bytes 35–41 from local time, write the block.
 

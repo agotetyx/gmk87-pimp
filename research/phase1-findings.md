@@ -65,7 +65,7 @@ Each command has its own wrapper in the exe (`0x47e910`–`0x481760`). Meanings 
 | `0x05` | `fcn.00480e70`, `fcn.00481090` | Read config chunk (4 bytes at offset) | PRIOR ART; two read variants CONFIRMED to exist |
 | `0x06` | `fcn.00480bf0` | Write 48-byte config block (lighting + display + clock) | CONFIRMED sequence `0x01 → 0x06 → 0x02` in `CEevisionKeyboardDevice` vfunc 660 (`0x49e332/57/6a`) |
 | `0x21` | `fcn.004801d0` | Image frame data chunk | CONFIRMED in upload path `fcn.004ac310` |
-| `0x23` | `fcn.00480480` | Start image upload session (**wipes stored images**) | CONFIRMED order `0x23 → 0x01 → 0x21… → 0x02` in `fcn.004ac310` (`0x4acd5f`, `d85`, `db1`, `dca`); wipe behaviour PRIOR ART |
+| `0x23` | `fcn.00480480` | Start image upload session (**wipes stored images**) | Call sites of `0x23`, `0x01`, `0x21`, `0x02` exist in `fcn.004ac310`. **Correction:** the captured wire order is `01, 01 06 02, 23, 21…, 02` (no `01` after `23`); see protocol.md §5. Wipe behaviour PRIOR ART |
 | `0xAA` | `fcn.00481510` | No payload; returns OK unless reply byte 7 is `0xFF`/`0xFE`, so a status/ready ping | INFERRED; never seen in prior-art captures |
 | `0x07 0x09 0x0B 0x12 0x15 0x17 0x1A 0x1B 0x1C` | various | Keyboard key/macro/mode functions and mouse paths of the shared Eevision code base | UNKNOWN; not needed if key layout goes through VIA |
 
@@ -104,7 +104,7 @@ Open questions: the weekday convention (gmk87-node uses Sunday=0, `reference.py`
 | RGB565 big-endian, each frame padded to 0x8000-byte boundary (64 800 → 65 536 B) | PRIOR ART | `reference.py encode_frame` |
 | Two image slots, frames of slot 1 then slot 2 in one stream | PRIOR ART | `reference.py upload_frames` |
 | GIFs up to 36 frames | PRIOR ART (docs) | gmk87-node docs |
-| Upload = `0x23`, `0x01`, `0x21` × N (56-byte chunks, offset = byte position), `0x02` | CONFIRMED order (exe) + PRIOR ART chunking | see §3 |
+| Upload = `0x01`, settings write, `0x23`, `0x21` × N (56-byte chunks, offset = byte position), `0x02` | CONFIRMED by capture golden test (corrected) | see protocol.md §5 |
 | Clock sync = read config, patch bytes 43-49, write `0x01 0x06 0x02` | PRIOR ART | `reference.py set_datetime`; `timeSync.pcapng` |
 
 ## 6. VIA
