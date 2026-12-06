@@ -78,7 +78,7 @@ byte  8-63  payload (zero-padded)
 |---|---|---|---|
 | 1 | Key Lighting effect | 0–18 (see §4.1) | [GC][mods] |
 | 2 | Brightness | 0–9 | [GC] |
-| 3 | Speed (raw) | **0 = fastest**, 0–4 [GC]; gmk87-node allowed 0–9 | [GC], conflict noted |
+| 3 | Speed (raw) | **0 = fastest**, 0–9; 5–9 confirmed slower on the owner's Keyboard | [GC], owner's Keyboard |
 | 4 | Direction | 0 / 1 | [GC] |
 | 5 | Rainbow | write `0xFF` for on, `0` for off | [GC] |
 | 6, 7, 8 | Colour R, G, B | 0–255 | [GC] |
@@ -179,6 +179,7 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
 ## 8. Open points (resolved during the build, with approval)
 
 1. **First Upload on V0112.** Nobody has confirmed it yet.
-2. **Speed range:** 0–4 [GC] vs 0–9 [gmk87-node]. We'll read the current value and test.
+2. ~~Speed range.~~ Resolved: 0–9.
+5. **Byte 30** (between Logo Bar brightness and rainbow): unknown. Default 2; stores any value written. The owner is testing it with the Lighting tab's experimental slider.
 3. ~~Which lighting path takes priority on V0112.~~ Resolved: one store; Settings Block writes apply live (Gate C).
 4. **Logo Bar mode names** for modes 0–2.

@@ -61,6 +61,7 @@ pub struct SettingsView {
     pub logo_brightness: u8,
     pub logo_rainbow: bool,
     pub logo_color: u8,
+    pub logo_byte_30: u8,
     pub screen_source: String,
     pub slot_frames: [u8; 2],
     pub frame_delay_ms: u16,
@@ -83,6 +84,7 @@ impl From<&SettingsBlock> for SettingsView {
             logo_brightness: b.logo_brightness(),
             logo_rainbow: b.logo_rainbow(),
             logo_color: b.logo_color(),
+            logo_byte_30: b.logo_byte_30(),
             screen_source: match b.screen_source() {
                 ScreenSource::BuiltInClock => "clock".into(),
                 ScreenSource::Slot1 => "slot1".into(),
@@ -114,6 +116,7 @@ pub struct SettingsPatch {
     pub logo_brightness: Option<u8>,
     pub logo_rainbow: Option<bool>,
     pub logo_color: Option<u8>,
+    pub logo_byte_30: Option<u8>,
 }
 
 impl SettingsPatch {
@@ -129,6 +132,7 @@ impl SettingsPatch {
         if let Some(v) = self.logo_brightness { b.set_logo_brightness(v) }
         if let Some(v) = self.logo_rainbow { b.set_logo_rainbow(v) }
         if let Some(v) = self.logo_color { b.set_logo_color(v) }
+        if let Some(v) = self.logo_byte_30 { b.set_logo_byte_30(v) }
     }
 }
 
