@@ -178,7 +178,7 @@ impl Keymap {
         if buf.len() != BUFFER_LEN {
             return Err(KeymapError::WrongLength(buf.len()));
         }
-        Ok(Self { codes: buf.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect() })
+        Ok(Self { codes: buf.as_chunks::<2>().0.iter().map(|&c| u16::from_be_bytes(c)).collect() })
     }
 
     pub fn to_buffer(&self) -> Vec<u8> {
