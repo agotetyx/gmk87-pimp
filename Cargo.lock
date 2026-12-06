@@ -1922,6 +1922,10 @@ dependencies = [
 name = "keyboard-pimp"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "gmk87-hid",
+ "gmk87-protocol",
+ "hidapi",
  "serde",
  "serde_json",
  "tauri",

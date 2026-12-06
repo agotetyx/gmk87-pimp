@@ -1,14 +1,88 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
+mod device;
+
+use std::sync::Mutex;
+
+use device::{DeviceHandle, DeviceStatus, Request};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+
+/// Latest status, managed before the worker starts so no update is lost.
+struct StatusState(Mutex<DeviceStatus>);
+
 #[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
+fn get_status(status: State<'_, StatusState>) -> DeviceStatus {
+    status.0.lock().expect("status lock").clone()
+}
+
+#[tauri::command]
+fn refresh(device: State<'_, DeviceHandle>) {
+    device.send(Request::Refresh);
+}
+
+#[tauri::command]
+fn sync_clock(device: State<'_, DeviceHandle>) {
+    device.send(Request::SyncClock);
+}
+
+fn status_line(s: &DeviceStatus) -> String {
+    match s {
+        DeviceStatus::Disconnected => "GMK87: not connected".into(),
+        DeviceStatus::ReceiverOnly => "GMK87: plug in the cable to change settings".into(),
+        DeviceStatus::Connected { firmware, writable, .. } => {
+            format!("GMK87 {firmware}: connected{}", if *writable { "" } else { " (read-only)" })
+        }
+    }
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
+        .setup(|app| {
+            let status_item = MenuItem::with_id(app, "status", status_line(&DeviceStatus::Disconnected), false, None::<&str>)?;
+            let sync = MenuItem::with_id(app, "sync", "Sync clock", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", "Open Keyboard Pimp", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&status_item, &sync, &open, &quit])?;
+
+            TrayIconBuilder::with_id("main")
+                .icon(app.default_window_icon().expect("app icon").clone())
+                .tooltip("Keyboard Pimp")
+                .menu(&menu)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "sync" => app.state::<DeviceHandle>().send(Request::SyncClock),
+                    "open" => show_main(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .build(app)?;
+
+            app.manage(StatusState(Mutex::new(DeviceStatus::Disconnected)));
+            let handle = app.handle().clone();
+            let device = device::start(move |status| {
+                let _ = status_item.set_text(status_line(&status));
+                *handle.state::<StatusState>().0.lock().expect("status lock") = status.clone();
+                let _ = handle.emit("device-status", status);
+            });
+            app.manage(device);
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing the window keeps the app in the tray until Quit.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![get_status, refresh, sync_clock])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

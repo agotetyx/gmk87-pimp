@@ -1,0 +1,300 @@
+//! The device worker: one thread owns all HID access, so commands never overlap on the wire.
+//! It polls for plug/unplug by listing devices (which sends nothing), and on connect runs the
+//! approved handshake: VIA version, Settings Block read, clock sync.
+
+use std::ffi::CString;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread;
+use std::time::Duration;
+
+use chrono::{Datelike, Local, Timelike};
+use gmk87_hid::{discover, ChannelError, VendorChannel, ViaChannel};
+use gmk87_protocol::device::{access, needs_selector_repair, Access, FirmwareLine};
+use gmk87_protocol::settings::{ClockTime, ScreenSource, SettingsBlock};
+use hidapi::{HidApi, HidDevice};
+use serde::Serialize;
+
+const POLL_INTERVAL: Duration = Duration::from_millis(1500);
+
+/// What the UI shows about the Keyboard.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum DeviceStatus {
+    /// Nothing found.
+    Disconnected,
+    /// Only the 2.4 GHz Receiver: v1 sends it nothing.
+    ReceiverOnly,
+    /// Cable-connected Keyboard.
+    #[serde(rename_all = "camelCase")]
+    Connected {
+        firmware: String,
+        via_protocol: Option<u16>,
+        writable: bool,
+        selector_repaired: bool,
+        settings: Option<SettingsView>,
+        last_clock_sync: Option<String>,
+        error: Option<String>,
+    },
+}
+
+/// The Settings Block, decoded for the UI.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsView {
+    pub effect: u8,
+    pub brightness: u8,
+    pub speed: u8,
+    pub reverse_direction: bool,
+    pub rainbow: bool,
+    pub color: [u8; 3],
+    pub win_lock: bool,
+    pub logo_mode: u8,
+    pub logo_brightness: u8,
+    pub logo_rainbow: bool,
+    pub logo_color: u8,
+    pub screen_source: String,
+    pub slot_frames: [u8; 2],
+    pub frame_delay_ms: u16,
+    pub stored_clock: Option<String>,
+    pub raw_hex: String,
+}
+
+impl From<&SettingsBlock> for SettingsView {
+    fn from(b: &SettingsBlock) -> Self {
+        let (s1, s2) = b.slot_frames();
+        Self {
+            effect: b.effect(),
+            brightness: b.brightness(),
+            speed: b.speed(),
+            reverse_direction: b.reverse_direction(),
+            rainbow: b.rainbow(),
+            color: b.color(),
+            win_lock: b.win_lock(),
+            logo_mode: b.logo_mode(),
+            logo_brightness: b.logo_brightness(),
+            logo_rainbow: b.logo_rainbow(),
+            logo_color: b.logo_color(),
+            screen_source: match b.screen_source() {
+                ScreenSource::BuiltInClock => "clock".into(),
+                ScreenSource::Slot1 => "slot1".into(),
+                ScreenSource::Slot2 => "slot2".into(),
+                ScreenSource::Other(v) => format!("unknown({v})"),
+            },
+            slot_frames: [s1, s2],
+            frame_delay_ms: b.frame_delay_ms(),
+            stored_clock: b.clock().map(|c| {
+                format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", c.year, c.month, c.day, c.hour, c.minute, c.second)
+            }),
+            raw_hex: b.as_bytes().iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" "),
+        }
+    }
+}
+
+/// Requests the UI can make of the worker.
+pub enum Request {
+    Refresh,
+    SyncClock,
+}
+
+/// Handle used by Tauri commands.
+#[derive(Clone)]
+pub struct DeviceHandle {
+    tx: Sender<Request>,
+}
+
+impl DeviceHandle {
+    pub fn send(&self, r: Request) {
+        let _ = self.tx.send(r);
+    }
+}
+
+struct Session {
+    key: (u16, String),
+    line: Option<FirmwareLine>,
+    vendor: Option<VendorChannel<HidDevice>>,
+    via_protocol: Option<u16>,
+    selector_repaired: bool,
+    settings: Option<SettingsBlock>,
+    last_clock_sync: Option<String>,
+    error: Option<String>,
+    firmware: String,
+}
+
+impl Session {
+    fn status(&self) -> DeviceStatus {
+        DeviceStatus::Connected {
+            firmware: self.firmware.clone(),
+            via_protocol: self.via_protocol,
+            writable: self.line.is_some(),
+            selector_repaired: self.selector_repaired,
+            settings: self.settings.as_ref().map(SettingsView::from),
+            last_clock_sync: self.last_clock_sync.clone(),
+            error: self.error.clone(),
+        }
+    }
+}
+
+fn now_as_clock() -> ClockTime {
+    let now = Local::now();
+    ClockTime {
+        year: now.year() as u16,
+        month: now.month() as u8,
+        day: now.day() as u8,
+        weekday: now.weekday().num_days_from_sunday() as u8,
+        hour: now.hour() as u8,
+        minute: now.minute() as u8,
+        second: now.second() as u8,
+    }
+}
+
+/// Starts the worker. `publish` is called with every status change.
+pub fn start(publish: impl Fn(DeviceStatus) + Send + 'static) -> DeviceHandle {
+    let (tx, rx) = mpsc::channel();
+    thread::Builder::new()
+        .name("gmk87-device".into())
+        .spawn(move || run(rx, publish))
+        .expect("spawn device worker");
+    DeviceHandle { tx }
+}
+
+fn run(rx: Receiver<Request>, publish: impl Fn(DeviceStatus)) {
+    let mut api = match HidApi::new() {
+        Ok(api) => api,
+        Err(e) => {
+            eprintln!("HID unavailable: {e}");
+            return;
+        }
+    };
+    let mut session: Option<Session> = None;
+    let mut last = None;
+
+    loop {
+        let request = match rx.recv_timeout(POLL_INTERVAL) {
+            Ok(r) => Some(r),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => return,
+        };
+
+        let status = poll(&mut api, &mut session, request);
+        if last.as_ref() != Some(&status) {
+            publish(status.clone());
+            last = Some(status);
+        }
+    }
+}
+
+fn poll(api: &mut HidApi, session: &mut Option<Session>, request: Option<Request>) -> DeviceStatus {
+    let found = match discover(api) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("{e}");
+            return DeviceStatus::Disconnected;
+        }
+    };
+    let Some(kb) = found.cable() else {
+        *session = None;
+        return if found.receiver_only() { DeviceStatus::ReceiverOnly } else { DeviceStatus::Disconnected };
+    };
+
+    let key = (kb.bcd_device, kb.vendor_path().unwrap_or_default().to_owned());
+    if session.as_ref().map(|s| &s.key) != Some(&key) {
+        *session = Some(connect(api, kb, key));
+    }
+    let s = session.as_mut().expect("session just set");
+
+    match request {
+        Some(Request::Refresh) => {
+            s.error = None;
+            refresh(s);
+        }
+        Some(Request::SyncClock) => {
+            s.error = None;
+            sync_clock(s);
+        }
+        None => {}
+    }
+    s.status()
+}
+
+fn open(api: &HidApi, path: Option<&str>) -> Result<HidDevice, String> {
+    let path = path.ok_or("interface missing")?;
+    let path = CString::new(path).map_err(|e| e.to_string())?;
+    api.open_path(&path).map_err(|e| e.to_string())
+}
+
+/// The approved connect handshake: VIA version (Gate A), Settings Block read (Gate A),
+/// clock sync with selector repair (Gate B).
+fn connect(api: &HidApi, kb: &gmk87_hid::KeyboardFound, key: (u16, String)) -> Session {
+    let mut s = Session {
+        key,
+        line: None,
+        vendor: None,
+        via_protocol: None,
+        selector_repaired: false,
+        settings: None,
+        last_clock_sync: None,
+        error: None,
+        firmware: kb.firmware_label(),
+    };
+
+    match open(api, kb.via_path()).and_then(|d| ViaChannel::new(d).protocol_version().map_err(|e| e.to_string())) {
+        Ok(v) => s.via_protocol = Some(v),
+        Err(e) => s.error = Some(format!("VIA: {e}")),
+    }
+    if let Access::ReadWrite(line) = access(kb.bcd_device, s.via_protocol) {
+        s.line = Some(line);
+    }
+    match open(api, kb.vendor_path()) {
+        Ok(d) => s.vendor = Some(VendorChannel::new(d)),
+        Err(e) => {
+            s.error = Some(format!("vendor interface: {e}"));
+            return s;
+        }
+    }
+    refresh(&mut s);
+    if s.line.is_some() {
+        if let Some(block) = &s.settings {
+            s.selector_repaired = needs_selector_repair(s.via_protocol, block);
+        }
+        sync_clock(&mut s);
+        if s.selector_repaired
+            && let Ok(v) = open(api, kb.via_path()).and_then(|d| ViaChannel::new(d).protocol_version().map_err(|e| e.to_string()))
+        {
+            s.via_protocol = Some(v);
+        }
+    }
+    s
+}
+
+fn refresh(s: &mut Session) {
+    let len = s.line.map_or(64, FirmwareLine::settings_len);
+    let Some(vendor) = s.vendor.as_mut() else { return };
+    match vendor.read_settings(len) {
+        Ok(block) => s.settings = Some(block),
+        Err(e) => s.error = Some(describe(&e)),
+    }
+}
+
+fn sync_clock(s: &mut Session) {
+    if s.line.is_none() {
+        s.error = Some("This firmware is read-only in this version of the app.".into());
+        return;
+    }
+    let (Some(vendor), Some(block)) = (s.vendor.as_mut(), s.settings.as_ref()) else { return };
+    let mut block = block.clone();
+    block.set_clock(now_as_clock());
+    match vendor.write_settings(&block) {
+        Ok(()) => {
+            s.last_clock_sync = Some(Local::now().format("%H:%M:%S").to_string());
+            refresh(s);
+        }
+        Err(e) => s.error = Some(describe(&e)),
+    }
+}
+
+fn describe(e: &ChannelError) -> String {
+    match e {
+        ChannelError::Timeout { .. } => format!("{e}. Is VIA or the vendor app open? Close them and refresh."),
+        _ => e.to_string(),
+    }
+}
