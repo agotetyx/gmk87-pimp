@@ -96,6 +96,10 @@ Goal (owner): use the app with the Keyboard on the 2.4 GHz Receiver. No one has 
 3. If clean: Keymap reads over wireless. Writes stay cable-only until a later gate.
 4. Battery level only if the system already reports it for Bluetooth; nothing is sent for it.
 
+## Later
+
+- A visual upgrade of the whole app's UI (owner, 2026-12-06: "definitely needs an upgrade, a task for later").
+
 ## 7. Release
 
 - A tray/menu-bar app that only runs when you open it: no login item.
