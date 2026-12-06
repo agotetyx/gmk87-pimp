@@ -107,3 +107,28 @@ input.text.name:hover, input.text.name:focus { border-color: var(--border); }
 .import-bottom { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
 .import-meta { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
 .import-meta input.text { flex: 1; }
+/* Keymap */
+.keymap-toolbar { flex-wrap: wrap; gap: 12px; }
+.keyboard { position: relative; margin: 4px auto 8px; }
+.key { position: absolute; padding: 2px 3px; border-radius: 6px; font-size: 10px; line-height: 1.15; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; text-align: center; background: var(--card); box-shadow: inset 0 -2px 0 var(--border); }
+.key-label { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.key-tag { font-size: 8px; color: var(--muted); }
+.key.selected { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 1; }
+.key.pending { border: 2px dashed var(--accent); }
+.key.changed { background: #f3efff; }
+.key.locked { opacity: 0.55; cursor: not-allowed; }
+.key.tested { background: #e5dcff; }
+.key.down { background: var(--accent); color: #fff; }
+@media (prefers-color-scheme: dark) {
+  .key.changed { background: #3a3260; }
+  .key.tested { background: #43386e; }
+}
+.legend { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; }
+.legend-key { display: inline-block; width: 14px; height: 12px; border-radius: 3px; border: 1px solid var(--border); margin-left: 8px; }
+.legend-key.pending { border: 2px dashed var(--accent); }
+.legend-key.changed { background: #f3efff; }
+.apply-bar { display: flex; flex-direction: column; gap: 10px; }
+.picker-group { margin-top: 10px; }
+.picker { display: flex; flex-wrap: wrap; gap: 4px; }
+.picker button { padding: 3px 8px; font-size: 12px; }
+.picker button.active { outline: 2px solid var(--accent); outline-offset: 1px; }

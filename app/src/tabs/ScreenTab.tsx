@@ -12,6 +12,13 @@ type Draft = Record<Slot, string | null>;
 
 /** Measured at Gate D: 2,348 packets in 5.7 s for 2 Frames. */
 const SECONDS_PER_FRAME = 2.9;
+/** The keyboard erases its memory before the frames go: about 30 s for 84–86 Frames (owner's Keyboard). */
+const ERASE_SECONDS_PER_FRAME = 0.35;
+
+function formatDuration(seconds: number): string {
+  const s = Math.max(1, Math.round(seconds));
+  return s < 90 ? `${s} s` : `${Math.round(s / 60)} min`;
+}
 
 const SOURCES: { value: string; label: string }[] = [
   { value: "clock", label: "Built-in Clock" },
@@ -170,7 +177,7 @@ export function ScreenTab({ status }: { status: DeviceStatus }) {
             {sending ? "Sending…" : "Send to keyboard"}
           </button>
           <span className={total > MAX_FRAMES ? "error-text small" : "muted small"}>
-            {total}/{MAX_FRAMES} frames · about {Math.max(1, Math.round(total * SECONDS_PER_FRAME))} s
+            {total}/{MAX_FRAMES} frames · about {formatDuration(total * (SECONDS_PER_FRAME + ERASE_SECONDS_PER_FRAME))}
           </span>
         </div>
         {confirming && (

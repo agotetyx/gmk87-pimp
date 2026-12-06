@@ -75,11 +75,26 @@ Test-first, against recorded traffic:
 
 ## 6. Keymap
 
-- Read all 4 Layers and draw them on the GMK87 key arrangement (8×15 matrix from the vendor VIA definition). The picker offers keycodes for the detected protocol.
-- Single-key remap; backup to and restore from a file. Restore writes one key at a time, after a confirmation.
-- 🔒 **Gate E: first key write.** Remap one harmless key on Layer 2, check it, then restore it.
+Decided with the owner on 2026-12-06:
+
+- All 4 Layers editable on the physical arrangement. The knob's two turn directions are remappable like keys.
+- Picker: normal keys, modifiers, media, Layer keys (Fn, `MO`/`TG` 2–3, `TO(0)`), the factory lighting keys and the vendor keys for connection mode, Logo Bar and Screen. No macros or mouse keys. Never the bootloader key; positions holding it are Locked Keys.
+- Changes are Pending until **Apply**; **Discard** drops them; leaving the tab asks first; **Undo last Apply** writes the previous Keycodes back. Every Apply re-reads the whole Keymap and checks it.
+- Removing the last Fn Key on Layer 0 needs an "I know what I'm doing" confirmation.
+- The Original Keymap is saved on the first read; **Reset to Original** and **Load backup** stage their differences as Pending Changes. Backups use GMK87Control's file format and refuse the other firmware line's numbering.
+- **Key Tester** (Edit | Test switch): lights the physical key that sent each press, using the Keymap to undo remaps. Sends nothing, so it also works over 2.4 GHz and Bluetooth with the last-read Keymap.
+- ✅ **Gate E passed** (2026-12-06): Layer 3 F4 → F13, persisted across unplugging, restored.
 
 **Done when:** a remap survives unplugging, backup then restore round-trips, and Fn still works.
+
+## 6b. Wireless experiment
+
+Goal (owner): use the app with the Keyboard on the 2.4 GHz Receiver. No one has published wireless control of the GMK87; gmk87-mods reports vendor commands through the Receiver turn into phantom keystrokes.
+
+1. **Look only:** with the Receiver plugged in and the Keyboard paired over Bluetooth, list the interfaces each exposes. Nothing is sent.
+2. 🔒 **Gate F:** if a VIA interface appears, one read-only VIA version request over it, with the owner watching for phantom typing. The vendor channel over the Receiver stays blocked.
+3. If clean: Keymap reads over wireless. Writes stay cable-only until a later gate.
+4. Battery level only if the system already reports it for Bluetooth; nothing is sent for it.
 
 ## 7. Release
 

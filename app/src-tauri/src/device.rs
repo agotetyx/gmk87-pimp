@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 use chrono::{Datelike, Local, Timelike};
 use gmk87_hid::{discover, ChannelError, VendorChannel, ViaChannel};
 use gmk87_protocol::device::{access, needs_selector_repair, Access, FirmwareLine};
+use gmk87_protocol::keycodes::Numbering;
+use gmk87_protocol::keymap::{KeyChange, Keymap, LAYOUT};
 use gmk87_protocol::settings::{ClockTime, ScreenSource, SettingsBlock};
 use hidapi::{HidApi, HidDevice};
 use serde::{Deserialize, Serialize};
@@ -163,12 +165,25 @@ pub struct UploadJob {
     pub done: Box<dyn FnOnce(Result<(), String>) + Send>,
 }
 
+/// The VIA protocol and the Keymap as read back, or a message for the user.
+pub type KeymapResult = Result<(u16, Keymap), String>;
+
+/// Read the Keymap, after first writing `writes` (empty for a plain read).
+pub struct KeymapJob {
+    pub writes: Vec<KeyChange>,
+    /// Allow a result with no Fn Key on Layer 0 (the user confirmed).
+    pub allow_no_fn: bool,
+    /// Called with the VIA protocol and the Keymap as read back.
+    pub done: Box<dyn FnOnce(KeymapResult) + Send>,
+}
+
 /// Requests the UI can make of the worker.
 pub enum Request {
     Refresh,
     SyncClock,
     Apply(SettingsPatch),
     Upload(UploadJob),
+    Keymap(KeymapJob),
 }
 
 /// Handle used by Tauri commands.
@@ -185,6 +200,7 @@ impl DeviceHandle {
 
 struct Session {
     key: (u16, String),
+    via_path: Option<String>,
     line: Option<FirmwareLine>,
     vendor: Option<VendorChannel<HidDevice>>,
     via_protocol: Option<u16>,
@@ -288,8 +304,10 @@ fn poll(
     };
     let Some(kb) = found.cable() else {
         *session = None;
-        if let Some(Request::Upload(job)) = request {
-            (job.done)(Err("The keyboard isn't connected by cable.".into()));
+        match request {
+            Some(Request::Upload(job)) => (job.done)(Err("The keyboard isn't connected by cable.".into())),
+            Some(Request::Keymap(job)) => (job.done)(Err("The keyboard isn't connected by cable.".into())),
+            _ => {}
         }
         return if found.receiver_only() { DeviceStatus::ReceiverOnly } else { DeviceStatus::Disconnected };
     };
@@ -329,6 +347,10 @@ fn poll(
             }
             (job.done)(result);
         }
+        Some(Request::Keymap(job)) => {
+            let result = keymap_job(api, s, &job);
+            (job.done)(result);
+        }
         None => {}
     }
     s.status()
@@ -345,6 +367,7 @@ fn open(api: &HidApi, path: Option<&str>) -> Result<HidDevice, String> {
 fn connect(api: &HidApi, kb: &gmk87_hid::KeyboardFound, key: (u16, String), auto_sync: bool, unstable: bool) -> Session {
     let mut s = Session {
         key,
+        via_path: kb.via_path().map(str::to_owned),
         line: None,
         vendor: None,
         via_protocol: None,
@@ -489,6 +512,52 @@ fn upload(s: &mut Session, job: &UploadJob, publish: &impl Fn(DeviceStatus)) -> 
         return Err("The upload finished but the keyboard reports different frame counts. Try again.".into());
     }
     Ok(())
+}
+
+/// Reads the Keymap; with writes, checks them, writes one key at a time and verifies the read-back.
+fn keymap_job(api: &HidApi, s: &mut Session, job: &KeymapJob) -> KeymapResult {
+    let protocol = s.via_protocol.ok_or("The keyboard's VIA interface didn't answer. Close VIA and refresh.")?;
+    let numbering = Numbering::for_protocol(protocol)
+        .ok_or_else(|| format!("This firmware reports VIA protocol {protocol}, whose key numbering the app doesn't know."))?;
+    let mut via = ViaChannel::new(open(api, s.via_path.as_deref())?);
+    let current = via.read_keymap(|_, _| {}).map_err(|e| describe(&e))?;
+    if job.writes.is_empty() {
+        return Ok((protocol, current));
+    }
+
+    if s.line.is_none() {
+        return Err("This firmware is read-only in this version of the app.".into());
+    }
+    if s.unstable {
+        return Err("The keyboard keeps reconnecting, so changes are paused. Check the cable and wait a minute.".into());
+    }
+    let locked = current.locked(numbering);
+    let mut projected = current.clone();
+    for c in &job.writes {
+        if !LAYOUT.iter().any(|k| k.row == c.pos.row && k.col == c.pos.col) {
+            return Err(format!("There's no key at row {}, column {}.", c.pos.row, c.pos.col));
+        }
+        if locked.contains(&c.pos) {
+            return Err("That key holds the keyboard's bootloader key and is locked.".into());
+        }
+        if numbering.is_forbidden(c.code) {
+            return Err(format!("{} can't be put on a key.", numbering.label(c.code)));
+        }
+        projected.set(c.pos, c.code).map_err(|e| e.to_string())?;
+    }
+    if !job.allow_no_fn && projected.fn_keys(numbering).is_empty() {
+        return Err("That would remove the last Fn key.".into());
+    }
+    for c in &job.writes {
+        if current.get(c.pos).ok() != Some(c.code) {
+            via.set_keycode(numbering, *c).map_err(|e| format!("Writing a key failed: {}", describe(&e)))?;
+        }
+    }
+    let after = via.read_keymap(|_, _| {}).map_err(|e| describe(&e))?;
+    if after != projected {
+        return Err("The keyboard didn't keep every key change. Re-read the keymap and check.".into());
+    }
+    Ok((protocol, after))
 }
 
 fn describe(e: &ChannelError) -> String {

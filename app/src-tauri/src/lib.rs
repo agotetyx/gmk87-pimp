@@ -1,4 +1,5 @@
 mod device;
+mod keymap;
 mod library;
 mod screen;
 
@@ -104,7 +105,11 @@ pub fn run() {
             screen::rename_design,
             screen::delete_design,
             screen::slot_record,
-            screen::upload_slots
+            screen::upload_slots,
+            keymap::read_keymap,
+            keymap::write_keys,
+            keymap::save_keymap_backup,
+            keymap::load_keymap_backup
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
