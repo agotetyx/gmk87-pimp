@@ -176,6 +176,13 @@ impl<Io: ReportIo> ViaChannel<Io> {
         let reply = self.transact(&via::get_protocol_version())?;
         Ok(via::parse_protocol_version(&reply))
     }
+
+    /// Reads one V0112 lighting value from VIA custom channel 3 (read-only).
+    pub fn get_lighting(&mut self, value: via::LightingValue) -> Result<Vec<u8>, ChannelError> {
+        let len = if value == via::LightingValue::Color { 2 } else { 1 };
+        let reply = self.transact(&via::get_lighting(value))?;
+        Ok(via::parse_custom_value(&reply, len).to_vec())
+    }
 }
 
 #[cfg(test)]

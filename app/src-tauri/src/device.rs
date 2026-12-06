@@ -5,7 +5,7 @@
 use std::ffi::CString;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::{Datelike, Local, Timelike};
 use gmk87_hid::{discover, ChannelError, VendorChannel, ViaChannel};
@@ -15,6 +15,9 @@ use hidapi::{HidApi, HidDevice};
 use serde::Serialize;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(1500);
+/// Automatic clock sync on connect happens at most this often: every write erases a flash page,
+/// and a flaky cable or hub can make the Keyboard reconnect every few seconds.
+const AUTO_SYNC_EVERY: Duration = Duration::from_secs(30 * 60);
 
 /// What the UI shows about the Keyboard.
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -167,6 +170,7 @@ fn run(rx: Receiver<Request>, publish: impl Fn(DeviceStatus)) {
     };
     let mut session: Option<Session> = None;
     let mut last = None;
+    let mut last_auto_sync: Option<Instant> = None;
 
     loop {
         let request = match rx.recv_timeout(POLL_INTERVAL) {
@@ -175,7 +179,7 @@ fn run(rx: Receiver<Request>, publish: impl Fn(DeviceStatus)) {
             Err(RecvTimeoutError::Disconnected) => return,
         };
 
-        let status = poll(&mut api, &mut session, request);
+        let status = poll(&mut api, &mut session, &mut last_auto_sync, request);
         if last.as_ref() != Some(&status) {
             publish(status.clone());
             last = Some(status);
@@ -183,7 +187,7 @@ fn run(rx: Receiver<Request>, publish: impl Fn(DeviceStatus)) {
     }
 }
 
-fn poll(api: &mut HidApi, session: &mut Option<Session>, request: Option<Request>) -> DeviceStatus {
+fn poll(api: &mut HidApi, session: &mut Option<Session>, last_auto_sync: &mut Option<Instant>, request: Option<Request>) -> DeviceStatus {
     let found = match discover(api) {
         Ok(f) => f,
         Err(e) => {
@@ -198,7 +202,12 @@ fn poll(api: &mut HidApi, session: &mut Option<Session>, request: Option<Request
 
     let key = (kb.bcd_device, kb.vendor_path().unwrap_or_default().to_owned());
     if session.as_ref().map(|s| &s.key) != Some(&key) {
-        *session = Some(connect(api, kb, key));
+        let auto_sync = last_auto_sync.is_none_or(|t| t.elapsed() >= AUTO_SYNC_EVERY);
+        let s = connect(api, kb, key, auto_sync);
+        if s.last_clock_sync.is_some() {
+            *last_auto_sync = Some(Instant::now());
+        }
+        *session = Some(s);
     }
     let s = session.as_mut().expect("session just set");
 
@@ -223,8 +232,8 @@ fn open(api: &HidApi, path: Option<&str>) -> Result<HidDevice, String> {
 }
 
 /// The approved connect handshake: VIA version (Gate A), Settings Block read (Gate A),
-/// clock sync with selector repair (Gate B).
-fn connect(api: &HidApi, kb: &gmk87_hid::KeyboardFound, key: (u16, String)) -> Session {
+/// clock sync with selector repair (Gate B) when `auto_sync` allows it.
+fn connect(api: &HidApi, kb: &gmk87_hid::KeyboardFound, key: (u16, String), auto_sync: bool) -> Session {
     let mut s = Session {
         key,
         line: None,
@@ -256,7 +265,10 @@ fn connect(api: &HidApi, kb: &gmk87_hid::KeyboardFound, key: (u16, String)) -> S
         if let Some(block) = &s.settings {
             s.selector_repaired = needs_selector_repair(s.via_protocol, block);
         }
-        sync_clock(&mut s);
+        // A damaged selector is repaired by any full write, so it overrides the rate limit.
+        if auto_sync || s.selector_repaired {
+            sync_clock(&mut s);
+        }
         if s.selector_repaired
             && let Ok(v) = open(api, kb.via_path()).and_then(|d| ViaChannel::new(d).protocol_version().map_err(|e| e.to_string()))
         {

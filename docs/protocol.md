@@ -172,6 +172,7 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
 - VIA `0x01` reported **255** while Settings Block byte `0x31` was `0xFF` (bytes 48–63 all `0xFF`): the firmware reports the selector as its VIA protocol. The app treats V0112 + 255 as "damaged selector": writes are allowed because a full 64-byte write repairs it.
 - Slot frame counts 30 + 56 = **86 Frames** were stored and working, so the 36-Frame cap is conservative.
 - The clock bytes read back are the time of the last write, not live time.
+- VIA channel 3 reads back the same effect (18), brightness (9) and speed (2) as the Settings Block: **one lighting store, two views**. VIA's hue byte (39) equals block offset 9, so offset 9 is the VIA hue; VIA saturation read 255.
 
 ## 8. Open points (resolved during the build, with approval)
 
