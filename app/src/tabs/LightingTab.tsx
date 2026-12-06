@@ -5,8 +5,6 @@ import {
 
 /** Raw speed is 0 = fastest … 9 = slowest; the slider shows slow → fast. */
 const MAX_SPEED = 9;
-/** Byte 30's value on the owner's Keyboard before testing began. */
-const BYTE_30_ORIGINAL = 2;
 
 const toHex = (rgb: [number, number, number]) => "#" + rgb.map((v) => v.toString(16).padStart(2, "0")).join("");
 const fromHex = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
@@ -137,17 +135,6 @@ export function LightingTab({ status }: { status: DeviceStatus }) {
             </div>
           )}
         </div>
-        <details className="experimental">
-          <summary>Experimental: byte 30</summary>
-          <p className="muted small">
-            Nobody knows what this setting does yet. It sits next to the Logo Bar brightness. Try values and watch the
-            Logo Bar (and the rest of the keyboard). It was {BYTE_30_ORIGINAL} before testing.
-          </p>
-          <Slider label="Byte 30" min={0} max={9} value={view.logoByte30} disabled={locked} onChange={(v) => change({ logoByte30: v })} />
-          <button disabled={locked || view.logoByte30 === BYTE_30_ORIGINAL} onClick={() => change({ logoByte30: BYTE_30_ORIGINAL })}>
-            Reset to {BYTE_30_ORIGINAL}
-          </button>
-        </details>
         <p className="muted small">Some mode names come from another project and haven't all been checked on this keyboard yet.</p>
       </section>
 

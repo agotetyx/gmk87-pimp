@@ -14,7 +14,6 @@ export interface SettingsView {
   logoBrightness: number;
   logoRainbow: boolean;
   logoColor: number;
-  logoByte30: number;
   screenSource: string;
   slotFrames: [number, number];
   frameDelayMs: number;
@@ -61,7 +60,7 @@ export type SettingsPatch = Partial<
   Pick<
     SettingsView,
     | "effect" | "brightness" | "speed" | "reverseDirection" | "rainbow" | "color" | "winLock"
-    | "logoMode" | "logoBrightness" | "logoRainbow" | "logoColor" | "logoByte30"
+    | "logoMode" | "logoBrightness" | "logoRainbow" | "logoColor"
   >
 >;
 

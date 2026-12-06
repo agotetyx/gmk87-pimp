@@ -22,8 +22,6 @@ mod offset {
     pub const WIN_LOCK: usize = 21;
     pub const LOGO_MODE: usize = 28;
     pub const LOGO_BRIGHTNESS: usize = 29;
-    /// Unknown: no source documents it. Reads 2 by default; the owner is testing it.
-    pub const LOGO_BYTE_30: usize = 30;
     pub const LOGO_RAINBOW: usize = 31;
     pub const LOGO_COLOR: usize = 32;
     pub const SCREEN_SOURCE: usize = 33;
@@ -38,8 +36,6 @@ pub const MAX_EFFECT: u8 = 18;
 pub const MAX_BRIGHTNESS: u8 = 9;
 /// Raw speed: 0 is fastest, 9 slowest. 5–9 confirmed distinct on the owner's Keyboard (2026-12-06).
 pub const MAX_SPEED: u8 = 9;
-/// Range offered for the experimental byte 30 (its neighbours use 0–9).
-pub const MAX_LOGO_BYTE_30: u8 = 9;
 /// Logo Bar mode 4 exists but makes the whole Keyboard blink one colour (seen on the owner's
 /// Keyboard, 2026-12-06), so the app writes at most 3.
 pub const MAX_LOGO_MODE: u8 = 3;
@@ -201,13 +197,6 @@ impl SettingsBlock {
     }
     pub fn set_logo_brightness(&mut self, v: u8) {
         self.set_clamped(offset::LOGO_BRIGHTNESS, v, MAX_LOGO_BRIGHTNESS);
-    }
-    /// Experimental: byte 30, purpose unknown.
-    pub fn logo_byte_30(&self) -> u8 {
-        self.raw[offset::LOGO_BYTE_30]
-    }
-    pub fn set_logo_byte_30(&mut self, v: u8) {
-        self.set_clamped(offset::LOGO_BYTE_30, v, MAX_LOGO_BYTE_30);
     }
     pub fn logo_rainbow(&self) -> bool {
         self.raw[offset::LOGO_RAINBOW] != 0

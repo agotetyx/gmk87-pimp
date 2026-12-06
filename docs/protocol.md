@@ -180,6 +180,6 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
 
 1. **First Upload on V0112.** Nobody has confirmed it yet.
 2. ~~Speed range.~~ Resolved: 0–9.
-5. **Byte 30** (between Logo Bar brightness and rainbow): unknown. Default 2; stores any value written. The owner is testing it with the Lighting tab's experimental slider.
+5. ~~Byte 30.~~ Tested by the owner at 0–9 in every Logo Bar mode: no visible effect. Left at its stored value (default 2) and not exposed.
 3. ~~Which lighting path takes priority on V0112.~~ Resolved: one store; Settings Block writes apply live (Gate C).
 4. **Logo Bar mode names** for modes 0–2.

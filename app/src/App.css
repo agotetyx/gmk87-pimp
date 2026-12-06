@@ -68,6 +68,3 @@ select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid 
 .effect-group h3 { margin-bottom: 6px; }
 .effect-group .effects { margin-bottom: 12px; }
 .off-toggle { margin-bottom: 14px; }
-.experimental { border-top: 1px dashed var(--border); padding-top: 10px; margin-top: 4px; }
-.experimental summary { cursor: pointer; color: var(--muted); }
-.experimental .slider { margin: 8px 0; }
