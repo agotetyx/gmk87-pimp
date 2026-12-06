@@ -167,7 +167,13 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
 - **The Fn key is `0x5F10` on both lines.** On V0112, `MO(1)` (`0x5221`) does **not** work as Fn.
 - **Keymap backups record the VIA protocol** and are refused across numberings.
 
-## 7. Open points (resolved during the build, with approval)
+## 7. Observed on the owner's Keyboard (Gate A, 2026-12-06)
+
+- VIA `0x01` reported **255** while Settings Block byte `0x31` was `0xFF` (bytes 48–63 all `0xFF`): the firmware reports the selector as its VIA protocol. The app treats V0112 + 255 as "damaged selector": writes are allowed because a full 64-byte write repairs it.
+- Slot frame counts 30 + 56 = **86 Frames** were stored and working, so the 36-Frame cap is conservative.
+- The clock bytes read back are the time of the last write, not live time.
+
+## 8. Open points (resolved during the build, with approval)
 
 1. **First Upload on V0112.** Nobody has confirmed it yet.
 2. **Speed range:** 0–4 [GC] vs 0–9 [gmk87-node]. We'll read the current value and test.

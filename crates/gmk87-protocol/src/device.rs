@@ -56,15 +56,27 @@ pub enum Access {
     ReadOnly,
 }
 
+/// VIA protocol a V0112 Keyboard reports when its Settings Block selector (byte `0x31`) was
+/// erased by a 48-byte write. The firmware reports the selector as its protocol version.
+pub const DAMAGED_SELECTOR_PROTOCOL: u16 = 0x00FF;
+
 /// Decides access. Writes are only allowed when the firmware version and the VIA protocol agree
-/// on a line we support.
+/// on a line we support, or when a V0112 Keyboard shows the known damaged-selector state, which
+/// the next full Settings Block write repairs.
 pub fn access(bcd_device: u16, via_protocol: Option<u16>) -> Access {
     use crate::via::{PROTOCOL_V0104_LINE, PROTOCOL_V0112_LINE};
     match (bcd_device, via_protocol) {
-        (0x0112, Some(PROTOCOL_V0112_LINE)) => Access::ReadWrite(FirmwareLine::V0112),
+        (0x0112, Some(PROTOCOL_V0112_LINE | DAMAGED_SELECTOR_PROTOCOL)) => Access::ReadWrite(FirmwareLine::V0112),
         (0x0104 | 0x0105, Some(PROTOCOL_V0104_LINE)) => Access::ReadWrite(FirmwareLine::V0104),
         _ => Access::ReadOnly,
     }
+}
+
+/// Whether a V0112 Keyboard needs its VIA selector repaired (it then reports protocol 255 and
+/// the knob does not work in VIA).
+pub fn needs_selector_repair(via_protocol: Option<u16>, block: &crate::settings::SettingsBlock) -> bool {
+    via_protocol == Some(DAMAGED_SELECTOR_PROTOCOL)
+        || block.via_protocol().is_some_and(|v| v != crate::settings::VIA_PROTOCOL_V2 && v != crate::settings::VIA_PROTOCOL_V3)
 }
 
 impl FirmwareLine {
@@ -105,5 +117,19 @@ mod tests {
         assert_eq!(access(0x0112, Some(9)), Access::ReadOnly, "disagreeing signals");
         assert_eq!(access(0x0112, None), Access::ReadOnly);
         assert_eq!(access(0x0200, Some(11)), Access::ReadOnly, "unknown version");
+    }
+
+    #[test]
+    fn damaged_selector_on_v0112_is_writable_and_flagged() {
+        // Observed on the owner's Keyboard at Gate A, 2026-12-06.
+        assert_eq!(access(0x0112, Some(0xFF)), Access::ReadWrite(FirmwareLine::V0112));
+        assert_eq!(access(0x0104, Some(0xFF)), Access::ReadOnly);
+        let mut raw = vec![0xFF; 64];
+        raw[..48].fill(0);
+        let block = crate::settings::SettingsBlock::from_bytes(&raw).unwrap();
+        assert!(needs_selector_repair(Some(0xFF), &block));
+        raw[0x31] = 11;
+        let block = crate::settings::SettingsBlock::from_bytes(&raw).unwrap();
+        assert!(!needs_selector_repair(Some(11), &block));
     }
 }

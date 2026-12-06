@@ -6,3 +6,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+gmk87-protocol = { version = "0.1.0", path = "../gmk87-protocol" }
+hidapi = { version = "2", features = ["macos-shared-device"] }
+
+[dev-dependencies]
+chrono = "0.4"
