@@ -1,7 +1,8 @@
 //! Gate H: Key Lighting over the 2.4 GHz Receiver's VIA interface (V0112 custom channel 3).
 //!   read           read brightness, effect, speed, colour (0x08 only)
 //!   dim | restore  set brightness one lower / back to the given value, then save (0x07, 0x09)
-//! Run: cargo run -p gmk87-hid --example gate_h -- read | dim | restore <value>
+//!   effect <n>     set the Key Lighting effect (1 = Wave), then save
+//! Run: cargo run -p gmk87-hid --example gate_h -- read | dim | restore <value> | effect <n>
 
 use gmk87_hid::ViaChannel;
 use gmk87_protocol::via::{self, LightingValue};
@@ -27,6 +28,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     println!("before:");
     let brightness = read_all(&mut via)?;
+    if mode == "effect" {
+        let n = std::env::args().nth(2).ok_or("effect needs a number")?.parse::<u8>()?;
+        if n > 18 {
+            return Err("effects are 0-18".into());
+        }
+        via.transact(&via::set_lighting(LightingValue::Effect, &[n]))?;
+        via.transact(&via::save_lighting())?;
+        println!("set effect {n} and saved; after:");
+        read_all(&mut via)?;
+        return Ok(());
+    }
     let target = match mode.as_str() {
         "read" => None,
         "dim" => Some(brightness.saturating_sub(1)),

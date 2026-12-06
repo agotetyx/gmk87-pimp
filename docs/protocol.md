@@ -186,6 +186,10 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
 - **Gate F2:** VIA layer count + full keymap read through the Receiver (748 ms) **matches the Original read over the cable, key for key**. VIA reads relay to the Keyboard over 2.4 GHz.
 - **Gate G:** VIA `0x05` key write through the Receiver (Layer 3 F4 → F13), read back, restored. VIA writes relay too.
 - **Gate H read:** VIA channel 3 through the Receiver: brightness 8, effect 6 (Light), speed **255**, hue/sat 39/255. Speed 255 is unexplained (over the cable at Gate A it read 2, matching the block).
+- **The lighting values read over the Receiver were wrong:** the Keyboard was showing a rainbow effect while the Receiver reported effect 6, orange. VIA lighting **reads over 2.4 GHz are not trusted**.
+- **Gate G2:** Layer 0 Menu → A through the Receiver; the owner pressed Menu and typed "a". Restored. **Wireless key writes reach the Keyboard** (this also confirms Gates F2/G were not the Receiver answering itself, at least for the keymap).
+- **Gate H:** VIA channel 3 effect = 1 + save through the Receiver; the owner saw the Keyboard switch to Wave. **Wireless lighting writes reach the Keyboard.**
+- No phantom keystrokes at any VIA gate. The vendor channel over the Receiver remains blocked.
 
 ## 8. Open points (resolved during the build, with approval)
 
