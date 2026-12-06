@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useDeviceStatus } from "./lib/device";
 import { DeviceTab } from "./tabs/DeviceTab";
 import { LightingTab } from "./tabs/LightingTab";
+import { ScreenTab } from "./tabs/ScreenTab";
 import "./App.css";
 
 const TABS = ["Lighting", "Screen & Designs", "Keymap", "Device"] as const;
@@ -34,7 +35,8 @@ export default function App() {
       <main>
         {tab === "Lighting" && <LightingTab status={status} />}
         {tab === "Device" && <DeviceTab status={status} />}
-        {(tab === "Screen & Designs" || tab === "Keymap") && <p className="muted">{tab} is coming in a later milestone.</p>}
+        {tab === "Screen & Designs" && <ScreenTab status={status} />}
+        {tab === "Keymap" && <p className="muted">Keymap is coming in a later milestone.</p>}
       </main>
     </div>
   );

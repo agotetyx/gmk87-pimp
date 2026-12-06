@@ -133,7 +133,7 @@ The firmware starts a fresh, erased flash slot at each write, so any byte not wr
 | Upload replaces **both** Slots; images can't be read back | [cap][GC] |
 | About 5.2 s for 2 Frames (2 341 packets) | [cap] |
 | Cable only ("Only the wired mode upload is supported!") | [exe] `lan_en.xml` |
-| **Untested on V0112** | [GC] README → first Upload needs approval |
+| **Confirmed on V0112** (Gate D, 2026-12-06): layout, byte order and Slot switching | owner's Keyboard |
 
 Sequence, exactly as the vendor app sends it in the captures [cap] (`tests/golden.rs`). The extra leading `01` is the vendor app's own; there is **no** `01` after `23`. GMK87Control and reference.py send one there, and our earlier reading of the exe's call order suggested it, but the capture is the stronger evidence:
 
@@ -178,7 +178,7 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
 
 ## 8. Open points (resolved during the build, with approval)
 
-1. **First Upload on V0112.** Nobody has confirmed it yet.
+1. ~~First Upload on V0112.~~ Confirmed at Gate D.
 2. ~~Speed range.~~ Resolved: 0–9.
 5. ~~Byte 30.~~ Tested by the owner at 0–9 in every Logo Bar mode: no visible effect. Left at its stored value (default 2) and not exposed.
 3. ~~Which lighting path takes priority on V0112.~~ Resolved: one store; Settings Block writes apply live (Gate C).

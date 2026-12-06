@@ -32,7 +32,7 @@ Test-first, against recorded traffic:
 2. Settings Block model: all fields in protocol §4, unknown bytes carried through, the protocol-selector repair, and the 48- vs 64-byte variants.
 3. Sequences as plain lists of packets: read, write, clock sync and Upload. The tests assert they match the capture order exactly, so no extra commands slip in (gmk87-node's hang bug).
 4. VIA: version, layer count, keymap read and single-key write packets, plus both keycode tables (V9 legacy, V11 modern) and the Fn quirk.
-5. Frame encoding: RGB565 high byte first, 64 KiB padding, the 36-Frame cap.
+5. Frame encoding: RGB565 high byte first, 64 KiB padding, the Frame cap (86).
 
 **Done when:** all golden tests pass in CI on both systems.
 
@@ -61,12 +61,12 @@ Test-first, against recorded traffic:
 - A first-Upload warning: "existing Slot images on the Keyboard will be replaced".
 - 🔒 **Gate D: first Upload on V0112** (nobody has tested this yet). One Frame per Slot first, a solid colour plus a test pattern, then a GIF.
 
-**Done when:** a 2-Slot Upload of 36 Frames total works, Screen Source switching works, and the Keyboard behaves normally afterwards.
+**Done when:** a 2-Slot Upload of up to 86 Frames total works, Screen Source switching works, and the Keyboard behaves normally afterwards.
 
 ## 5. Design editor
 
 - A 240×135 canvas with layers: text (system and imported fonts), images, shapes and imported GIFs. Move, resize and reorder layers.
-- A frame timeline: add, duplicate, delete and reorder frames, with the 36-Frame limit shown.
+- A frame timeline: add, duplicate, delete and reorder frames, with the 86-Frame limit shown.
 - Real-size preview at the real frame delay.
 - Design files (`.gmkdesign`: JSON plus embedded assets) for export and import.
 - Rendering is done in `gmk87-render`, so Live Mode can reuse it in v2. Snapshot tests check the rendered Frames.

@@ -34,6 +34,7 @@ export type DeviceStatus =
       lastClockSync: string | null;
       unstable: boolean;
       busy: boolean;
+      upload: { done: number; total: number } | null;
       error: string | null;
     };
 
@@ -60,7 +61,7 @@ export type SettingsPatch = Partial<
   Pick<
     SettingsView,
     | "effect" | "brightness" | "speed" | "reverseDirection" | "rainbow" | "color" | "winLock"
-    | "logoMode" | "logoBrightness" | "logoRainbow" | "logoColor"
+    | "logoMode" | "logoBrightness" | "logoRainbow" | "logoColor" | "screenSource" | "frameDelayMs"
   >
 >;
 

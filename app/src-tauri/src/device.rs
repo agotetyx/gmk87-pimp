@@ -42,8 +42,16 @@ pub enum DeviceStatus {
         last_clock_sync: Option<String>,
         unstable: bool,
         busy: bool,
+        upload: Option<UploadProgress>,
         error: Option<String>,
     },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadProgress {
+    pub done: usize,
+    pub total: usize,
 }
 
 /// The Settings Block, decoded for the UI.
@@ -114,6 +122,18 @@ pub struct SettingsPatch {
     pub logo_brightness: Option<u8>,
     pub logo_rainbow: Option<bool>,
     pub logo_color: Option<u8>,
+    /// "clock", "slot1" or "slot2".
+    pub screen_source: Option<String>,
+    pub frame_delay_ms: Option<u16>,
+}
+
+fn parse_source(s: &str) -> Option<ScreenSource> {
+    match s {
+        "clock" => Some(ScreenSource::BuiltInClock),
+        "slot1" => Some(ScreenSource::Slot1),
+        "slot2" => Some(ScreenSource::Slot2),
+        _ => None,
+    }
 }
 
 impl SettingsPatch {
@@ -129,7 +149,18 @@ impl SettingsPatch {
         if let Some(v) = self.logo_brightness { b.set_logo_brightness(v) }
         if let Some(v) = self.logo_rainbow { b.set_logo_rainbow(v) }
         if let Some(v) = self.logo_color { b.set_logo_color(v) }
+        if let Some(v) = self.screen_source.as_deref().and_then(parse_source) { b.set_screen_source(v) }
+        if let Some(v) = self.frame_delay_ms { b.set_frame_delay_ms(v) }
     }
+}
+
+/// A full Upload: both Slots' Frames (encoded, 64 KiB each) and the settings to go with them.
+pub struct UploadJob {
+    pub slot1: Vec<Vec<u8>>,
+    pub slot2: Vec<Vec<u8>>,
+    pub settings: SettingsPatch,
+    /// Called with the outcome, once the Upload has been checked.
+    pub done: Box<dyn FnOnce(Result<(), String>) + Send>,
 }
 
 /// Requests the UI can make of the worker.
@@ -137,6 +168,7 @@ pub enum Request {
     Refresh,
     SyncClock,
     Apply(SettingsPatch),
+    Upload(UploadJob),
 }
 
 /// Handle used by Tauri commands.
@@ -175,6 +207,7 @@ impl Session {
             last_clock_sync: self.last_clock_sync.clone(),
             unstable: self.unstable,
             busy: false,
+            upload: None,
             error: self.error.clone(),
         }
     }
@@ -230,7 +263,7 @@ fn run(rx: Receiver<Request>, publish: impl Fn(DeviceStatus)) {
             *busy = true;
             publish(last.clone().expect("just matched"));
         }
-        let status = poll(&mut api, &mut session, &mut last_auto_sync, &mut connects, request);
+        let status = poll(&mut api, &mut session, &mut last_auto_sync, &mut connects, request, &publish);
         if last.as_ref() != Some(&status) {
             publish(status.clone());
             last = Some(status);
@@ -244,6 +277,7 @@ fn poll(
     last_auto_sync: &mut Option<Instant>,
     connects: &mut Vec<Instant>,
     request: Option<Request>,
+    publish: &impl Fn(DeviceStatus),
 ) -> DeviceStatus {
     let found = match discover(api) {
         Ok(f) => f,
@@ -254,6 +288,9 @@ fn poll(
     };
     let Some(kb) = found.cable() else {
         *session = None;
+        if let Some(Request::Upload(job)) = request {
+            (job.done)(Err("The keyboard isn't connected by cable.".into()));
+        }
         return if found.receiver_only() { DeviceStatus::ReceiverOnly } else { DeviceStatus::Disconnected };
     };
 
@@ -283,6 +320,14 @@ fn poll(
         Some(Request::Apply(patch)) => {
             s.error = None;
             apply(s, &patch);
+        }
+        Some(Request::Upload(job)) => {
+            s.error = None;
+            let result = upload(s, &job, publish);
+            if let Err(e) = &result {
+                s.error = Some(e.clone());
+            }
+            (job.done)(result);
         }
         None => {}
     }
@@ -398,6 +443,52 @@ fn apply(s: &mut Session, patch: &SettingsPatch) {
         }
         Err(e) => s.error = Some(e),
     }
+}
+
+/// Fresh read, apply the job's settings, Upload both Slots, then check the frame counts stuck.
+fn upload(s: &mut Session, job: &UploadJob, publish: &impl Fn(DeviceStatus)) -> Result<(), String> {
+    if s.line.is_none() {
+        return Err("This firmware is read-only in this version of the app.".into());
+    }
+    if s.unstable {
+        return Err("The keyboard keeps reconnecting, so uploads are paused. Check the cable and wait a minute.".into());
+    }
+    refresh(s);
+    if let Some(e) = s.error.take() {
+        return Err(e);
+    }
+    let mut block = s.settings.clone().ok_or("Settings not read yet.")?;
+    job.settings.apply(&mut block);
+
+    let mut base = s.status();
+    if let DeviceStatus::Connected { busy, .. } = &mut base {
+        *busy = true;
+    }
+    let mut last_pct = usize::MAX;
+    let vendor = s.vendor.as_mut().ok_or("vendor interface not open")?;
+    vendor
+        .upload(&block, &job.slot1, &job.slot2, |done, total| {
+            let pct = done * 100 / total.max(1);
+            if pct != last_pct {
+                last_pct = pct;
+                let mut st = base.clone();
+                if let DeviceStatus::Connected { upload, .. } = &mut st {
+                    *upload = Some(UploadProgress { done, total });
+                }
+                publish(st);
+            }
+        })
+        .map_err(|e| format!("Upload failed: {}. The Slots may be incomplete; try again.", describe(&e)))?;
+
+    refresh(s);
+    if let Some(e) = s.error.take() {
+        return Err(e);
+    }
+    let counts = s.settings.as_ref().map(SettingsBlock::slot_frames);
+    if counts != Some((job.slot1.len() as u8, job.slot2.len() as u8)) {
+        return Err("The upload finished but the keyboard reports different frame counts. Try again.".into());
+    }
+    Ok(())
 }
 
 fn describe(e: &ChannelError) -> String {

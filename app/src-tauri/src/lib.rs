@@ -1,4 +1,6 @@
 mod device;
+mod library;
+mod screen;
 
 use std::sync::Mutex;
 
@@ -51,7 +53,10 @@ fn show_main(app: &AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            app.manage(library::Library::open(&data_dir)?);
             let status_item = MenuItem::with_id(app, "status", status_line(&DeviceStatus::Disconnected), false, None::<&str>)?;
             let sync = MenuItem::with_id(app, "sync", "Sync clock", true, None::<&str>)?;
             let open = MenuItem::with_id(app, "open", "Open Keyboard Pimp", true, None::<&str>)?;
@@ -87,7 +92,20 @@ pub fn run() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![get_status, refresh, sync_clock, apply_settings])
+        .invoke_handler(tauri::generate_handler![
+            get_status,
+            refresh,
+            sync_clock,
+            apply_settings,
+            screen::inspect_image,
+            screen::create_design,
+            screen::list_designs,
+            screen::design_frames,
+            screen::rename_design,
+            screen::delete_design,
+            screen::slot_record,
+            screen::upload_slots
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

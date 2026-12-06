@@ -26,3 +26,7 @@ gmk87-protocol = { version = "0.1.0", path = "../../crates/gmk87-protocol" }
 gmk87-hid = { version = "0.1.0", path = "../../crates/gmk87-hid" }
 hidapi = { version = "2", features = ["macos-shared-device"] }
 chrono = "0.4"
+tauri-plugin-dialog = "2"
+gmk87-render = { version = "0.1.0", path = "../../crates/gmk87-render" }
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png"] }
