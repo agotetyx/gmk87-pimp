@@ -178,6 +178,12 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
 - **Keymap (read 2026-12-06, `research/keymap-original-2026-12-06.json`):** 4 Layers. The Fn key (5,10) holds **`MO(1)` (`0x5221`)** and works, unlike GMK87Control's V0112, so both `0x5221` and `0x5F10` count as Fn. **Fn+Space (Layer 1, 5,8) holds the bootloader key `0x7C00`**: the app locks that position and never writes `0x7C00`. The knob turns are (7,0) Volume Down and (7,1) Volume Up; the press is (0,14) Mute. Layer 1 uses the QMK RGB keys (`0x7820`–`0x782A`) and vendor keys `0x7F00`–`0x7F0A` for lighting, connection mode and Screen. Layers 2 and 3 are copies of Layer 0 that no key switches to.
 - Reactive Effects (respond to typing), confirmed by the owner: 7 Slowly Off, 8 Stone, 9 Laser, 17 Trigger Colour, 18 Centre Spread.
 
+## 7b. Wireless (owner's Keyboard, 2026-12-06, enumeration only)
+
+- The **Receiver** (`0x5088`, "Telink" / "Wireless Gaming Keyboard", bcd `0x0101`) exposes the same set as the cable: keyboard/mouse/consumer, **VIA `0xFF60`/`0x61` on interface 1**, vendor `0xFF1C`/`0x92` and the updater `0xFFEF` on interface 2. Its product string is not "ZUOYA GMK87", so it is matched by PID.
+- **Bluetooth:** paired as "ZUOYA GMK87-1"; not connected while the Keyboard is in 2.4 GHz mode, so not yet enumerated.
+- Whether the Receiver relays VIA to the Keyboard or answers itself is unknown: Gate F.
+
 ## 8. Open points (resolved during the build, with approval)
 
 1. ~~First Upload on V0112.~~ Confirmed at Gate D.
