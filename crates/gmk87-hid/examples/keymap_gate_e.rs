@@ -2,7 +2,8 @@
 //!   write    write F13, read the whole Keymap back and compare it with the saved original
 //!   check    read back only (run after unplugging and replugging)
 //!   restore  write F4 back and check the whole Keymap equals the original again
-//! Run: cargo run -p gmk87-hid --example keymap_gate_e -- write|check|restore
+//! Add `receiver` to go through the 2.4 GHz Receiver's VIA interface (Gate G).
+//! Run: cargo run -p gmk87-hid --example keymap_gate_e -- write|check|restore [receiver]
 
 use gmk87_hid::{discover, ViaChannel};
 use gmk87_protocol::keycodes::Numbering;
@@ -19,9 +20,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let original = Keymap::from_hex(&saved[start..start + BUFFER_LEN * 2])?;
 
     let mut api = hidapi::HidApi::new()?;
-    let found = discover(&mut api)?;
-    let kb = found.cable().ok_or("no cable-connected GMK87 found")?;
-    let mut via = ViaChannel::new(api.open_path(&std::ffi::CString::new(kb.via_path().ok_or("no VIA")?)?)?);
+    let mut via = if std::env::args().nth(2).as_deref() == Some("receiver") {
+        let info = api
+            .device_list()
+            .find(|d| d.vendor_id() == 0x320F && d.product_id() == 0x5088 && d.usage_page() == 0xFF60 && d.usage() == 0x61)
+            .ok_or("no Receiver VIA interface")?;
+        println!("via the 2.4 GHz Receiver");
+        ViaChannel::new(info.open_device(&api)?)
+    } else {
+        let found = discover(&mut api)?;
+        let kb = found.cable().ok_or("no cable-connected GMK87 found")?;
+        ViaChannel::new(api.open_path(&std::ffi::CString::new(kb.via_path().ok_or("no VIA")?)?)?)
+    };
     let numbering = Numbering::for_protocol(via.protocol_version()?).ok_or("unknown VIA protocol")?;
 
     let before = via.read_keymap(|_, _| {})?;

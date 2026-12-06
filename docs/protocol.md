@@ -184,6 +184,8 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
 - **Bluetooth:** paired as "ZUOYA GMK87-1"; not connected while the Keyboard is in 2.4 GHz mode, so not yet enumerated.
 - **Gate F (2026-12-06):** one VIA `0x01` through the Receiver → protocol 11 in 27 ms. No phantom keystrokes (owner watched an empty TextEdit window).
 - **Gate F2:** VIA layer count + full keymap read through the Receiver (748 ms) **matches the Original read over the cable, key for key**. VIA reads relay to the Keyboard over 2.4 GHz.
+- **Gate G:** VIA `0x05` key write through the Receiver (Layer 3 F4 → F13), read back, restored. VIA writes relay too.
+- **Gate H read:** VIA channel 3 through the Receiver: brightness 8, effect 6 (Light), speed **255**, hue/sat 39/255. Speed 255 is unexplained (over the cable at Gate A it read 2, matching the block).
 
 ## 8. Open points (resolved during the build, with approval)
 
