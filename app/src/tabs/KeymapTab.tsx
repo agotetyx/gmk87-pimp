@@ -35,6 +35,10 @@ interface Props {
   onDirtyChange: (dirty: boolean) => void;
 }
 
+/** Groups shown folded, to keep the Changes list close. */
+const FOLDED = ["Other", "More keys"];
+const PICK_GROUPS = ["Media", "Layers", "Connection", "Lighting", "Screen", "Other", "More keys"];
+
 export function KeymapTab({ status, onDirtyChange }: Props) {
   const connected = status.state === "connected";
   const [view, setView] = useState<KeymapView | null>(null);
@@ -50,23 +54,26 @@ export function KeymapTab({ status, onDirtyChange }: Props) {
   const [writing, setWriting] = useState(false);
   const [confirmNoFn, setConfirmNoFn] = useState(false);
   const [noFnOk, setNoFnOk] = useState(false);
-  const [search, setSearch] = useState("");
+
+  const show = useCallback((v: KeymapView) => {
+    setView(v);
+    setLabels((l) => ({ ...l, ...v.labels }));
+    localStorage.setItem(CACHE, JSON.stringify(v));
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const v = await readKeymap();
-      setView(v);
-      localStorage.setItem(CACHE, JSON.stringify(v));
-      setLabels((l) => ({ ...l, ...v.labels }));
+      show(v);
       if (v.originalJustSaved) setNotice("Saved a copy of this keymap as your Original, so you can always go back to it.");
     } catch (e) {
       setError(String(e));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [show]);
 
   useEffect(() => {
     if (connected) load();
@@ -75,17 +82,40 @@ export function KeymapTab({ status, onDirtyChange }: Props) {
 
   useEffect(() => onDirtyChange(pending.size > 0), [pending, onDirtyChange]);
 
-  const label = (code: number) => labels[code] ?? `0x${code.toString(16).toUpperCase().padStart(4, "0")}`;
+  const label = useCallback(
+    (code: number) => labels[code] ?? `0x${code.toString(16).toUpperCase().padStart(4, "0")}`,
+    [labels],
+  );
   const locked = useMemo(() => new Set(view?.locked.map(posKey)), [view]);
 
-  const pick = (code: number) => {
-    if (!view || !selected) return;
-    const k = posKey(selected);
-    const next = new Map(pending);
-    if (view.layers[selected.layer][selected.row][selected.col] === code) next.delete(k);
-    else next.set(k, code);
-    setPending(next);
-  };
+  /** Assigns `code` to the selected key as a Pending Change, then deselects. */
+  const assign = useCallback(
+    (code: number) => {
+      if (!view || !selected) return;
+      const k = posKey(selected);
+      setPending((p) => {
+        const next = new Map(p);
+        next.delete(k); // re-adding moves it to the end of the list
+        if (view.layers[selected.layer][selected.row][selected.col] !== code) next.set(k, code);
+        return next;
+      });
+      setSelected(null);
+    },
+    [view, selected],
+  );
+
+  // Press-to-assign: with a key selected, the next key pressed on the real keyboard is assigned.
+  useEffect(() => {
+    if (mode !== "edit" || !selected) return;
+    const onDown = (e: KeyboardEvent) => {
+      const usage = hidUsage(e.code);
+      if (usage === null) return;
+      e.preventDefault();
+      assign(usage);
+    };
+    window.addEventListener("keydown", onDown);
+    return () => window.removeEventListener("keydown", onDown);
+  }, [mode, selected, assign]);
 
   const apply = async (allowNoFn: boolean) => {
     if (!view) return;
@@ -98,13 +128,10 @@ export function KeymapTab({ status, onDirtyChange }: Props) {
     setWriting(true);
     setError(null);
     try {
-      const v = await writeKeys(changes, allowNoFn);
-      setView(v);
-      localStorage.setItem(CACHE, JSON.stringify(v));
-      setLabels((l) => ({ ...l, ...v.labels }));
+      show(await writeKeys(changes, allowNoFn));
       setPending(new Map());
       setLastApplied(undo);
-      setNotice(`${changes.length} key${changes.length === 1 ? "" : "s"} written and checked.`);
+      setNotice(`${changes.length} change${changes.length === 1 ? "" : "s"} written to the keyboard and checked.`);
       setConfirmNoFn(false);
       setNoFnOk(false);
     } catch (e) {
@@ -116,15 +143,13 @@ export function KeymapTab({ status, onDirtyChange }: Props) {
   };
 
   const undoLast = async () => {
-    if (!view || !lastApplied) return;
+    if (!lastApplied) return;
     setWriting(true);
     setError(null);
     try {
-      const v = await writeKeys(lastApplied, true);
-      setView(v);
-      localStorage.setItem(CACHE, JSON.stringify(v));
+      show(await writeKeys(lastApplied, true));
       setLastApplied(null);
-      setNotice("The last Apply was undone.");
+      setNotice("The last change was undone.");
     } catch (e) {
       setError(String(e));
       load();
@@ -138,11 +163,9 @@ export function KeymapTab({ status, onDirtyChange }: Props) {
     setNotice(
       changes.length === 0
         ? `The keyboard already matches ${what}.`
-        : `${changes.length} change${changes.length === 1 ? "" : "s"} from ${what} are ready. Check them, then press Apply.`,
+        : `${changes.length} change${changes.length === 1 ? "" : "s"} from ${what} added to the list below. Check them, then accept.`,
     );
   };
-
-  const resetToOriginal = () => view && stage(diffLayers(view, view.layers, view.original), "your Original keymap");
 
   const exportBackup = async () => {
     const path = await save({
@@ -183,9 +206,7 @@ export function KeymapTab({ status, onDirtyChange }: Props) {
     }
     return (
       <div className="stack wide">
-        <p className="note">
-          The keyboard isn't on the cable, so editing is off. The Key Tester uses the keymap read last time.
-        </p>
+        <p className="note">The keyboard isn't on the cable, so editing is off. The Key Tester uses the keymap read last time.</p>
         <KeyTester view={cached} label={(c) => cached.labels[c] ?? `0x${c.toString(16).toUpperCase().padStart(4, "0")}`} />
       </div>
     );
@@ -203,27 +224,27 @@ export function KeymapTab({ status, onDirtyChange }: Props) {
     );
   }
 
-  const choices = view.picker.filter((c) => c.label.toLowerCase().includes(search.trim().toLowerCase()));
-  const groups = [...new Set(choices.map((c) => c.group))];
-  const selCurrent = selected ? view.layers[selected.layer][selected.row][selected.col] : null;
-  const selPending = selected ? pending.get(posKey(selected)) : undefined;
+  const keyName = (p: Pos) => {
+    const k = view.layout.find((l) => l.row === p.row && l.col === p.col);
+    const knob = knobTag(p.row, p.col);
+    const base = k ? label(view.factoryBase[view.layout.indexOf(k)]) : `${p.row},${p.col}`;
+    return knob ? `${knob} (${base})` : base;
+  };
+  const selectedTarget = selected
+    ? (pending.get(posKey(selected)) ?? view.layers[selected.layer][selected.row][selected.col])
+    : null;
+  const onPickBoard = new Set(view.factoryBase);
+  const pickGroups = PICK_GROUPS.map((g) => ({
+    group: g,
+    choices: view.picker.filter((c) => (g === "More keys" ? c.group === "Base" && !onPickBoard.has(c.code) : c.group === g)),
+  })).filter((g) => g.choices.length > 0);
+  const changes = [...pending];
 
   return (
-    <div className="stack wide">
-      <div className="row keymap-toolbar">
-        <div className="segmented">
-          <button className={mode === "edit" ? "active" : ""} onClick={() => setMode("edit")}>Edit</button>
-          <button className={mode === "test" ? "active" : ""} onClick={() => setMode("test")}>Test</button>
-        </div>
-        {mode === "edit" && (
-          <div className="segmented">
-            {LAYER_NAMES.map((n, i) => (
-              <button key={n} className={layer === i ? "active" : ""} onClick={() => setLayer(i)}>
-                {n}
-              </button>
-            ))}
-          </div>
-        )}
+    <div className="stack wide keymap">
+      <div className="segmented">
+        <button className={mode === "edit" ? "active" : ""} onClick={() => setMode("edit")}>Edit</button>
+        <button className={mode === "test" ? "active" : ""} onClick={() => setMode("test")}>Test</button>
       </div>
 
       {notice && (
@@ -234,9 +255,38 @@ export function KeymapTab({ status, onDirtyChange }: Props) {
       )}
       {error && <div className="error">{error}</div>}
 
-      {mode === "edit" ? (
+      {mode === "test" ? (
+        <KeyTester view={view} label={label} />
+      ) : (
         <>
-          <div className="card">
+          <section className="card">
+            <div className="card-head">
+              <h2>Your keyboard</h2>
+              <div className="segmented small">
+                {LAYER_NAMES.map((n, i) => (
+                  <button
+                    key={n}
+                    className={layer === i ? "active" : ""}
+                    onClick={() => {
+                      setLayer(i);
+                      setSelected(null);
+                    }}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className={selected ? "hint active" : "hint"}>
+              {selected ? (
+                <>
+                  Changing <strong>{keyName(selected)}</strong>: press a key on your keyboard, or click one below.{" "}
+                  <button className="link" onClick={() => setSelected(null)}>Cancel</button>
+                </>
+              ) : (
+                "Click a key to change it."
+              )}
+            </p>
             <KeyboardDrawing
               view={view}
               render={(k) => {
@@ -244,17 +294,11 @@ export function KeymapTab({ status, onDirtyChange }: Props) {
                 const key = posKey(pos);
                 const code = pending.get(key) ?? view.layers[layer][k.row][k.col];
                 const isLocked = locked.has(key);
-                const cls = [
-                  "key",
-                  pending.has(key) ? "pending" : "",
-                  isLocked ? "locked" : "",
-                  selected && posKey(selected) === key ? "selected" : "",
-                  !pending.has(key) && code !== view.original[layer][k.row][k.col] ? "changed" : "",
-                ].join(" ");
+                const isSelected = selected !== null && posKey(selected) === key;
                 return {
-                  className: cls,
+                  className: ["key", pending.has(key) ? "pending" : "", isLocked ? "locked" : "", isSelected ? "selected" : ""].join(" "),
                   title: isLocked ? "Locked: this key holds the keyboard's bootloader key" : label(code),
-                  onClick: isLocked ? undefined : () => setSelected(pos),
+                  onClick: isLocked ? undefined : () => setSelected(isSelected ? null : pos),
                   content: (
                     <>
                       <span className="key-label">{isLocked ? "🔒" : label(code)}</span>
@@ -264,89 +308,107 @@ export function KeymapTab({ status, onDirtyChange }: Props) {
                 };
               }}
             />
-            <p className="muted small legend">
-              <span className="legend-key pending" /> not applied yet <span className="legend-key changed" /> differs
-              from your Original
-            </p>
-          </div>
+          </section>
 
-          <div className="card apply-bar">
-            <div className="row">
-              <strong>{pending.size === 0 ? "No changes" : `${pending.size} change${pending.size === 1 ? "" : "s"}`}</strong>
-              <button className="primary" disabled={pending.size === 0 || writing || !status.writable} onClick={() => apply(false)}>
-                {writing ? "Writing…" : "Apply"}
-              </button>
-              <button disabled={pending.size === 0 || writing} onClick={() => setPending(new Map())}>Discard</button>
-              <span style={{ flex: 1 }} />
-              <button disabled={!lastApplied || writing || pending.size > 0} onClick={undoLast}>Undo last Apply</button>
-            </div>
+          <section className={selected ? "card" : "card dimmed"}>
+            <h2>Pick a key</h2>
+            <KeyboardDrawing
+              view={view}
+              render={(k) => {
+                const code = view.factoryBase[view.layout.indexOf(k)];
+                return {
+                  className: ["key", selectedTarget === code ? "current" : ""].join(" "),
+                  title: label(code),
+                  onClick: selected ? () => assign(code) : undefined,
+                  content: <span className="key-label">{label(code)}</span>,
+                };
+              }}
+            />
+            {pickGroups.map(({ group, choices }) => (
+              <details key={group} className="picker-group" open={!FOLDED.includes(group)}>
+                <summary>{group}</summary>
+                <div className="picker">
+                  {choices.map((c) => (
+                    <button
+                      key={c.code}
+                      className={selectedTarget === c.code ? "active" : ""}
+                      disabled={!selected}
+                      onClick={() => assign(c.code)}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              </details>
+            ))}
+          </section>
+
+          <section className="card changes">
+            <h2>{changes.length === 0 ? "No changes" : `${changes.length} change${changes.length === 1 ? "" : "s"}`}</h2>
+            {changes.length > 0 && (
+              <ul className="change-list">
+                {changes.map(([k, code]) => {
+                  const p = parsePosKey(k);
+                  return (
+                    <li key={k}>
+                      <span>
+                        {p.layer > 0 && <span className="muted">{LAYER_NAMES[p.layer]}: </span>}
+                        {keyName(p)}
+                        {p.layer > 0 || view.layers[p.layer][p.row][p.col] !== view.factoryBase[view.layout.findIndex((l) => l.row === p.row && l.col === p.col)]
+                          ? <span className="muted"> (now {label(view.layers[p.layer][p.row][p.col])})</span>
+                          : null}{" "}
+                        → <strong>{label(code)}</strong>
+                      </span>
+                      <button
+                        className="ghost"
+                        title="Discard this change"
+                        onClick={() =>
+                          setPending((prev) => {
+                            const n = new Map(prev);
+                            n.delete(k);
+                            return n;
+                          })
+                        }
+                      >
+                        ✕
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
             {confirmNoFn && (
               <div className="error">
                 <p>
-                  This removes the last Fn key on Layer 0. Without Fn you can't switch between cable, 2.4 GHz and Bluetooth
-                  or change lighting from the keyboard until you fix it here over the cable.
+                  This removes the last Fn key on Normal. Without Fn you can't switch between cable, 2.4 GHz and Bluetooth or
+                  change lighting from the keyboard until you fix it here over the cable.
                 </p>
                 <label className="row">
-                  <input type="checkbox" checked={noFnOk} onChange={(e) => setNoFnOk(e.target.checked)} /> I know what I'm
-                  doing
+                  <input type="checkbox" checked={noFnOk} onChange={(e) => setNoFnOk(e.target.checked)} /> I know what I'm doing
                 </label>
                 <div className="modal-actions">
                   <button onClick={() => setConfirmNoFn(false)}>Cancel</button>
-                  <button className="primary" disabled={!noFnOk} onClick={() => apply(true)}>Apply anyway</button>
+                  <button className="primary" disabled={!noFnOk} onClick={() => apply(true)}>Accept anyway</button>
                 </div>
               </div>
             )}
-            <div className="row small">
-              <button className="ghost" onClick={resetToOriginal} disabled={writing}>Reset to Original…</button>
-              <button className="ghost" onClick={exportBackup} disabled={writing}>Save backup…</button>
-              <button className="ghost" onClick={importBackup} disabled={writing}>Load backup…</button>
-              <button className="ghost" onClick={load} disabled={writing || loading}>Re-read</button>
+            <div className="row">
+              <button className="primary" disabled={changes.length === 0 || writing || !status.writable} onClick={() => apply(false)}>
+                {writing ? "Writing…" : `Accept ${changes.length} change${changes.length === 1 ? "" : "s"}`}
+              </button>
+              <button disabled={changes.length === 0 || writing} onClick={() => setPending(new Map())}>Discard</button>
             </div>
-          </div>
-
-          {selected && (
-            <div className="card">
-              <div className="card-head">
-                <h2>
-                  {LAYER_NAMES[selected.layer]} · {knobTag(selected.row, selected.col) ?? `key ${selected.row},${selected.col}`}
-                </h2>
-                <button className="ghost" onClick={() => setSelected(null)}>Close</button>
-              </div>
-              <p className="muted small">
-                Now: <strong>{label(selCurrent!)}</strong>
-                {selPending !== undefined && (
-                  <>
-                    {" "}→ <strong>{label(selPending)}</strong> (press Apply to write)
-                  </>
-                )}
-                {selCurrent !== view.original[selected.layer][selected.row][selected.col] && (
-                  <> · Original: {label(view.original[selected.layer][selected.row][selected.col])}</>
-                )}
-              </p>
-              <input className="text" placeholder="Search keys" value={search} onChange={(e) => setSearch(e.target.value)} />
-              {groups.map((g) => (
-                <div key={g} className="picker-group">
-                  <h3>{g}</h3>
-                  <div className="picker">
-                    {choices
-                      .filter((c) => c.group === g)
-                      .map((c) => (
-                        <button
-                          key={c.code}
-                          className={(selPending ?? selCurrent) === c.code ? "active" : ""}
-                          onClick={() => pick(c.code)}
-                        >
-                          {c.label}
-                        </button>
-                      ))}
-                  </div>
-                </div>
-              ))}
+            <div className="row small more-actions">
+              <button className="ghost" disabled={!lastApplied || writing || changes.length > 0} onClick={undoLast}>Undo last change</button>
+              <button className="ghost" disabled={writing} onClick={() => stage(diffLayers(view, view.layers, view.original), "your Original keymap")}>
+                Reset to Original…
+              </button>
+              <button className="ghost" disabled={writing} onClick={exportBackup}>Save backup…</button>
+              <button className="ghost" disabled={writing} onClick={importBackup}>Load backup…</button>
+              <button className="ghost" disabled={writing || loading} onClick={load}>Re-read</button>
             </div>
-          )}
+          </section>
         </>
-      ) : (
-        <KeyTester view={view} label={label} />
       )}
     </div>
   );

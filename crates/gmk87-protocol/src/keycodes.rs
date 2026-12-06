@@ -112,8 +112,17 @@ static MODERN: Ranges = Ranges {
     ],
 };
 
-/// Vendor keys offered in the picker (the rest have unknown or risky effects).
-const PICKER_VENDOR: &[&str] = &["2.4G mode", "BT 1", "BT 2", "BT 3", "Lock Win key", "Logo LED mode", "Logo LED colour", "Screen page"];
+/// Vendor keys offered in the picker, with their group (the rest have unknown or risky effects).
+const PICKER_VENDOR: &[(&str, &str)] = &[
+    ("2.4G mode", "Connection"),
+    ("BT 1", "Connection"),
+    ("BT 2", "Connection"),
+    ("BT 3", "Connection"),
+    ("Logo LED mode", "Lighting"),
+    ("Logo LED colour", "Lighting"),
+    ("Screen page", "Screen"),
+    ("Lock Win key", "Other"),
+];
 
 /// Name of a basic (8-bit) HID code, shared by both numberings except the mouse block.
 fn basic(code: u16, mouse_base: u16) -> Option<String> {
@@ -261,13 +270,14 @@ impl Numbering {
             c if c >= r.layer_tap.0 && c <= r.layer_tap.1 => format!("LT{}({})", (code >> 8) & 0x0F, bl(code)),
             c if c >= r.mod_tap.0 && c <= r.mod_tap.1 => format!("MT({}, {})", mods((code >> 8) & 0x1F), bl(code)),
             c if r.layer_mod.is_some_and(|(a, b)| c >= a && c <= b) => format!("LM({}, {})", (code >> 5) & 0x0F, mods(code & 0x1F)),
-            _ if in_range(r.momentary) => format!("MO({layer})"),
+            _ if in_range(r.momentary) => format!("Hold Layer {layer}"),
             _ if in_range(r.default_layer) => format!("DF({layer})"),
-            _ if in_range(r.toggle_layer) => format!("TG({layer})"),
+            _ if in_range(r.toggle_layer) => format!("Toggle Layer {layer}"),
             _ if in_range(r.one_shot_layer) => format!("OSL({layer})"),
             _ if in_range(r.one_shot_mod) => format!("OSM({})", mods(code & 0x1F)),
             _ if in_range(r.layer_tap_toggle) => format!("TT({layer})"),
-            c if c >= r.to && c <= r.to + r.to_mask => format!("TO({})", code & r.to_mask),
+            c if c == r.to => "Back to Normal".to_string(),
+            c if c >= r.to && c <= r.to + r.to_mask => format!("Go to Layer {}", code & r.to_mask),
             c if c >= r.rgb && c < r.rgb + 11 => RGB_NAMES[(c - r.rgb) as usize].to_string(),
             c if c >= r.macro_base && c < r.macro_base + 16 => format!("Macro {}", c - r.macro_base),
             c if c >= r.custom && c < r.custom + r.vendor.len() as u16 => r.vendor[(c - r.custom) as usize].to_string(),
@@ -293,20 +303,21 @@ impl Numbering {
         self.r().to + u16::from(layer)
     }
 
-    /// What the Keycode picker offers, grouped. No macros or mouse keys (their effect on this
+    /// What the Keycode picker offers, grouped: "Base" (normal keys and modifiers), Media,
+    /// Layers, Lighting, Connection, Screen, Other. No macros or mouse keys (their effect on this
     /// firmware is unknown) and never the bootloader key. The lighting keys are the ones the
     /// factory Fn Layer uses.
     pub fn picker(self) -> Vec<Choice> {
         let r = self.r();
         let mut out = Vec::new();
         let mut add = |code: u16, group: &'static str| out.push(Choice { code, label: self.label(code), group });
-        add(NONE, "Special");
-        add(TRANSPARENT, "Special");
+        add(NONE, "Other");
+        add(TRANSPARENT, "Other");
         for code in (0x04u16..=0x73).filter(|&c| basic(c, r.mouse_base).is_some()) {
-            add(code, "Basic");
+            add(code, "Base");
         }
         for code in 0xE0u16..=0xE7 {
-            add(code, "Modifiers");
+            add(code, "Base");
         }
         for code in (0xA8u16..=0xC2).filter(|&c| basic(c, r.mouse_base).is_some() && !(r.mouse_base..r.mouse_base + 19).contains(&c)) {
             add(code, "Media");
@@ -321,8 +332,8 @@ impl Numbering {
             add(r.rgb + i, "Lighting");
         }
         for (i, name) in r.vendor.iter().enumerate() {
-            if PICKER_VENDOR.contains(name) {
-                add(r.custom + i as u16, "Keyboard");
+            if let Some(&(_, group)) = PICKER_VENDOR.iter().find(|(n, _)| n == name) {
+                add(r.custom + i as u16, group);
             }
         }
         out
@@ -345,8 +356,10 @@ mod tests {
         assert_eq!(m.label(0x5221), "Fn");
         assert_eq!(m.label(FN), "Fn (vendor)");
         assert_eq!(l.label(FN), "Fn");
-        assert_eq!(l.label(0x5101), "MO(1)");
-        assert_eq!(m.label(0x5222), "MO(2)");
+        assert_eq!(l.label(0x5101), "Hold Layer 1");
+        assert_eq!(m.label(0x5222), "Hold Layer 2");
+        assert_eq!(m.label(0x5262), "Toggle Layer 2");
+        assert_eq!(m.label(0x5200), "Back to Normal");
         assert!(m.is_fn(0x5221) && m.is_fn(FN) && !m.is_fn(0x5222));
         assert_eq!(m.label(0x7821), "Effect next");
         assert_eq!(m.label(0xB1), "Mail");

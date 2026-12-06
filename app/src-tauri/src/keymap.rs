@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use gmk87_protocol::keycodes::Numbering;
-use gmk87_protocol::keymap::{KeyChange, KeyPos, Keymap, COLS, LAYERS, LAYOUT, ROWS};
+use gmk87_protocol::keymap::{factory_base, KeyChange, KeyPos, Keymap, COLS, LAYERS, LAYOUT, ROWS};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
@@ -76,6 +76,8 @@ pub struct KeymapView {
     labels: BTreeMap<u16, String>,
     layout: Vec<LayoutKeyView>,
     picker: Vec<ChoiceView>,
+    /// The factory Layer 0 Keycode of each `layout` key, for the pick keyboard.
+    factory_base: Vec<u16>,
     fn_codes: Vec<u16>,
     locked: Vec<Pos>,
     /// True when the Original was saved by this read (first time on this computer).
@@ -177,12 +179,13 @@ fn view(app: &AppHandle, protocol: u16, map: &Keymap) -> Result<KeymapView, Stri
         via_protocol: protocol,
         layers: layers_of(map),
         original: layers_of(&original),
-        labels: label_all(n, &[map, &original], picker.iter().map(|c| c.code)),
+        labels: label_all(n, &[map, &original], picker.iter().map(|c| c.code).chain(factory_base(n))),
         layout: LAYOUT
             .iter()
             .map(|k| LayoutKeyView { row: k.row, col: k.col, x: k.x as f32 / 100.0, y: k.y as f32 / 100.0, w: k.w as f32 / 100.0 })
             .collect(),
         picker,
+        factory_base: factory_base(n).to_vec(),
         fn_codes: vec![n.fn_code(), gmk87_protocol::keycodes::FN],
         locked: map.locked(n).into_iter().map(Pos::from).collect(),
         original_just_saved: just_saved,
@@ -239,5 +242,32 @@ mod tests {
         let research = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/keymap-original-2026-12-06.json");
         assert!(read_backup(&research, 11).is_ok());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod preview_dump {
+    #[test]
+    #[ignore]
+    fn dump_view_json() {
+        use super::*;
+        let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/keymap-original-2026-12-06.json")).unwrap();
+        let f: BackupFile = serde_json::from_str(&text).unwrap();
+        let map = Keymap::from_hex(&f.hex).unwrap();
+        let n = Numbering::Modern;
+        let picker: Vec<ChoiceView> = n.picker().into_iter().map(|c| ChoiceView { code: c.code, label: c.label, group: c.group }).collect();
+        let v = KeymapView {
+            via_protocol: 11,
+            layers: layers_of(&map),
+            original: layers_of(&map),
+            labels: label_all(n, &[&map], picker.iter().map(|c| c.code).chain(factory_base(n))),
+            layout: LAYOUT.iter().map(|k| LayoutKeyView { row: k.row, col: k.col, x: k.x as f32 / 100.0, y: k.y as f32 / 100.0, w: k.w as f32 / 100.0 }).collect(),
+            picker,
+            factory_base: factory_base(n).to_vec(),
+            fn_codes: vec![n.fn_code(), gmk87_protocol::keycodes::FN],
+            locked: map.locked(n).into_iter().map(Pos::from).collect(),
+            original_just_saved: true,
+        };
+        std::fs::write(std::env::var("OUT").unwrap(), serde_json::to_string(&v).unwrap()).unwrap();
     }
 }

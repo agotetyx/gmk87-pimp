@@ -28,6 +28,8 @@ export interface KeymapView {
   labels: Record<string, string>;
   layout: LayoutKey[];
   picker: Choice[];
+  /** Factory Layer 0 Keycode of each layout key, same order. */
+  factoryBase: number[];
   fnCodes: number[];
   locked: Pos[];
   originalJustSaved: boolean;
@@ -43,7 +45,7 @@ export interface Change {
   code: number;
 }
 
-export const LAYER_NAMES = ["Layer 0 · Normal", "Layer 1 · Fn", "Layer 2", "Layer 3"];
+export const LAYER_NAMES = ["Normal", "Hold Fn", "Layer 2", "Layer 3"];
 
 export const posKey = (p: Pos) => `${p.layer},${p.row},${p.col}`;
 export const parsePosKey = (k: string): Pos => {

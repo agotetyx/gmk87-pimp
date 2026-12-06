@@ -125,6 +125,24 @@ pub const LAYOUT: [LayoutKey; 88] = [
 
 use crate::keycodes::Numbering;
 
+/// The factory Layer 0 Keycode of each [`LAYOUT`] key, in the same order (read from the owner's
+/// Keyboard). The Fn key is stored as the vendor Fn code; use [`factory_base`] for the right one.
+const FACTORY_BASE: [u16; 88] = [
+    0x0029, 0x003A, 0x003B, 0x003C, 0x003D, 0x003E, 0x003F, 0x0040, 0x0041, 0x0042, 0x0043, 0x0044,
+    0x0045, 0x0046, 0x00AA, 0x00A8, 0x00A9, 0x0035, 0x001E, 0x001F, 0x0020, 0x0021, 0x0022, 0x0023,
+    0x0024, 0x0025, 0x0026, 0x0027, 0x002D, 0x002E, 0x002A, 0x0049, 0x004A, 0x004B, 0x002B, 0x0014,
+    0x001A, 0x0008, 0x0015, 0x0017, 0x001C, 0x0018, 0x000C, 0x0012, 0x0013, 0x002F, 0x0030, 0x0031,
+    0x004C, 0x004D, 0x004E, 0x0039, 0x0004, 0x0016, 0x0007, 0x0009, 0x000A, 0x000B, 0x000D, 0x000E,
+    0x000F, 0x0033, 0x0034, 0x0028, 0x00E1, 0x001D, 0x001B, 0x0006, 0x0019, 0x0005, 0x0011, 0x0010,
+    0x0036, 0x0037, 0x0038, 0x00E5, 0x0052, 0x00E0, 0x00E3, 0x00E2, 0x002C, 0x00E6, 0x5F10, 0x0065,
+    0x00E4, 0x0050, 0x0051, 0x004F,
+];
+
+/// The factory Layer 0 Keycode of each [`LAYOUT`] key for this firmware line.
+pub fn factory_base(n: Numbering) -> [u16; 88] {
+    FACTORY_BASE.map(|c| if c == crate::keycodes::FN { n.fn_code() } else { c })
+}
+
 /// One key position on one Layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct KeyPos {
@@ -324,5 +342,9 @@ mod tests {
         assert_eq!(m.fn_keys(n), vec![KeyPos { layer: 0, row: 5, col: 10 }]);
         assert_eq!(m.locked(n), vec![KeyPos { layer: 1, row: 5, col: 8 }], "Fn+Space");
         assert_eq!(n.label(m.get(KeyPos { layer: 0, row: KNOB_LEFT.0, col: KNOB_LEFT.1 }).unwrap()), "Volume Down");
+        let base = factory_base(n);
+        for (k, code) in LAYOUT.iter().zip(base) {
+            assert_eq!(m.get(KeyPos { layer: 0, row: k.row, col: k.col }).unwrap(), code, "factory base at {k:?}");
+        }
     }
 }
