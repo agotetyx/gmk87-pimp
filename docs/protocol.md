@@ -182,7 +182,8 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
 
 - The **Receiver** (`0x5088`, "Telink" / "Wireless Gaming Keyboard", bcd `0x0101`) exposes the same set as the cable: keyboard/mouse/consumer, **VIA `0xFF60`/`0x61` on interface 1**, vendor `0xFF1C`/`0x92` and the updater `0xFFEF` on interface 2. Its product string is not "ZUOYA GMK87", so it is matched by PID.
 - **Bluetooth:** paired as "ZUOYA GMK87-1"; not connected while the Keyboard is in 2.4 GHz mode, so not yet enumerated.
-- Whether the Receiver relays VIA to the Keyboard or answers itself is unknown: Gate F.
+- **Gate F (2026-12-06):** one VIA `0x01` through the Receiver → protocol 11 in 27 ms. No phantom keystrokes (owner watched an empty TextEdit window).
+- **Gate F2:** VIA layer count + full keymap read through the Receiver (748 ms) **matches the Original read over the cable, key for key**. VIA reads relay to the Keyboard over 2.4 GHz.
 
 ## 8. Open points (resolved during the build, with approval)
 
