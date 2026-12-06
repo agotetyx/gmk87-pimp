@@ -1,0 +1,12 @@
+# Vendor binaries and third-party clones: never committed (ADR 0003 / research notes)
+*.exe
+via-releases/
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+# Build output
+target/
+node_modules/
+dist/
+app/src-tauri/gen/

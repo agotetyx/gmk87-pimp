@@ -1,0 +1,101 @@
+# Implementation plan: keyboard-pimp v1
+
+Builds the v1 scope agreed in the grilling sessions, using the protocol in `docs/protocol.md`, the vocabulary in `GLOSSARY.md` and ADRs 0001–0003. Work goes milestone by milestone. Each milestone ends with something you can run, and every **🔒 gate** stops for your approval before anything new is sent to the Keyboard.
+
+## 0. Setup (no Keyboard contact)
+
+- **Toolchain:** install Rust via `rustup`; it's missing on this Mac. Node 26 and npm 11 are already here. Xcode is installed (Tauri needs its command-line tools). For Windows builds, use GitHub Actions; no Windows machine is needed.
+- **Repo:** turn this folder into the working copy of `agotetyx/keyboard-pimp` (it currently holds only `LICENSE`). `.gitignore` excludes the vendor `.exe`, `via-releases/` and build output. Vendor binaries are never committed; research notes, the glossary and the docs are.
+- **Layout:**
+
+```
+keyboard-pimp/
+├── crates/
+│   ├── gmk87-protocol/   pure Rust: packets, checksum, Settings Block, command allow-list,
+│   │                     Upload/Keymap sequences, keycode tables. No USB, no I/O.
+│   ├── gmk87-hid/        transport: hidapi, find by product string + usage page,
+│   │                     one serialised device worker, fake device for tests
+│   └── gmk87-render/     Designs → 240×135 RGB565 Frames: crop, text, layers, GIF decode
+├── app/                  Tauri 2 shell (Rust commands, tray/menu bar) + React/TypeScript UI (Vite)
+├── tests/fixtures/       captures from gmk87-node (MIT, credited), expected packets
+├── docs/  GLOSSARY.md  research/
+└── .github/workflows/    ci.yml (test on macOS + Windows), release.yml (unsigned .dmg / .msi)
+```
+
+- **Safety in the type system:** only `gmk87-protocol` can build a vendor packet, and only from the allow-list in protocol §3. `0x22`, `0x24`, `0xFFEF` and VIA `0x0B`/`0x0A`/`0x13` have no constructor at all. A unit test checks the blocklist.
+- **CI:** `cargo test`, `cargo clippy` and the UI typecheck/tests run on macOS and Windows for every push.
+
+## 1. Protocol core (no Keyboard contact)
+
+Test-first, against recorded traffic:
+1. Packet builder and checksum, golden-tested against every vendor packet in the 6 gmk87-node capture files.
+2. Settings Block model: all fields in protocol §4, unknown bytes carried through, the protocol-selector repair, and the 48- vs 64-byte variants.
+3. Sequences as plain lists of packets: read, write, clock sync and Upload. The tests assert they match the capture order exactly, so no extra commands slip in (gmk87-node's hang bug).
+4. VIA: version, layer count, keymap read and single-key write packets, plus both keycode tables (V9 legacy, V11 modern) and the Fn quirk.
+5. Frame encoding: RGB565 high byte first, 64 KiB padding, the 36-Frame cap.
+
+**Done when:** all golden tests pass in CI on both systems.
+
+## 2. Detection, read-only (first Keyboard contact)
+
+- Enumerate HID devices and pick out the Keyboard by product string. Report the firmware version from `bcdDevice`, the interfaces present, and whether it's connected by cable or only through the Receiver. This step sends nothing.
+- 🔒 **Gate A: first packets sent.** The VIA `0x01` version query, then a Settings Block read. The read sends `01 / 03… / 02 / 05…`, exactly as the vendor app does on connect; it changes no settings. I'll ask before running it.
+- UI: the Device tab (connection, firmware line, VIA protocol, read/write or read-only mode, a decoded Settings Block view), a hot-plug indicator, and the menu-bar/tray icon with status.
+
+**Done when:** plugging and unplugging the Keyboard updates the app live, and its read values match what the Keyboard shows (Screen Source, effect).
+
+## 3. Lighting and clock
+
+- Key Lighting (effect, brightness, speed, direction, colour, rainbow), Logo Bar, Win-lock and Screen Source. Changes are sent about 300 ms after you stop adjusting. Sync clock runs on launch, on plug-in and from a button.
+- V0112: effect, brightness and speed go through VIA channel 3, while colour, rainbow, direction and the Logo Bar go through the Settings Block. Before building it, check which wins when the two disagree (protocol §7.3).
+- 🔒 **Gate B: first Settings Block write.** A clock sync. It's the smallest change, it's in the captures, and it's undone by the next sync.
+- 🔒 **Gate C: first lighting writes.** Brightness change, then effect, then colour. Each step is shown to you, and we note your original settings so we can restore them.
+- Popover: effect, brightness, Logo Bar on/off, Screen Source, Sync clock, Open window.
+
+**Done when:** every lighting control changes the Keyboard as expected, nothing else changes (we diff the re-read block), and the knob still works in VIA.
+
+## 4. Screen: quick path and Library
+
+- Import a PNG, JPG, BMP or GIF, crop to 240×135, preview at real size and speed, and set the frame delay.
+- Library: saved Designs, plus a local record of what's in each Slot, so Uploading one Slot re-sends the other.
+- A first-Upload warning: "existing Slot images on the Keyboard will be replaced".
+- 🔒 **Gate D: first Upload on V0112** (nobody has tested this yet). One Frame per Slot first, a solid colour plus a test pattern, then a GIF.
+
+**Done when:** a 2-Slot Upload of 36 Frames total works, Screen Source switching works, and the Keyboard behaves normally afterwards.
+
+## 5. Design editor
+
+- A 240×135 canvas with layers: text (system and imported fonts), images, shapes and imported GIFs. Move, resize and reorder layers.
+- A frame timeline: add, duplicate, delete and reorder frames, with the 36-Frame limit shown.
+- Real-size preview at the real frame delay.
+- Design files (`.gmkdesign`: JSON plus embedded assets) for export and import.
+- Rendering is done in `gmk87-render`, so Live Mode can reuse it in v2. Snapshot tests check the rendered Frames.
+
+**Done when:** you can build a multi-frame Design from scratch, save it, reopen it, share the file, and Upload it.
+
+## 6. Keymap
+
+- Read all 4 Layers and draw them on the GMK87 key arrangement (8×15 matrix from the vendor VIA definition). The picker offers keycodes for the detected protocol.
+- Single-key remap; backup to and restore from a file. Restore writes one key at a time, after a confirmation.
+- 🔒 **Gate E: first key write.** Remap one harmless key on Layer 2, check it, then restore it.
+
+**Done when:** a remap survives unplugging, backup then restore round-trips, and Fn still works.
+
+## 7. Release
+
+- A tray/menu-bar app that only runs when you open it: no login item.
+- `release.yml` builds an unsigned universal `.dmg` and a Windows `.msi`/`.exe` on each tag. The README covers install steps (right-click → Open on Mac, SmartScreen "Run anyway" on Windows), a supported-firmware table, a "close VIA and the vendor app first" note, and credits.
+
+## Approval gates, summarised
+
+| Gate | What gets sent | Risk | Undo |
+|---|---|---|---|
+| A | VIA version query; Settings Block read (`01 03 02 05`) | None known; the vendor app does this on connect | n/a |
+| B | Clock sync (one block write) | Low; in the captures | Next sync |
+| C | Lighting writes | Low; tested by GMK87Control on V0112 | Restore the noted settings |
+| D | First Upload on V0112 | Medium; untested on this firmware | Re-upload; worst case, Slots are empty |
+| E | One keycode write | Low; tested by GMK87Control | Write the original keycode back |
+
+## Not in v1
+
+Live Mode, wireless (Receiver/Bluetooth), battery level, drawing tools, macros, Boot Animation, Clock Face Assets, custom firmware.
