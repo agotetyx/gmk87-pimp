@@ -109,10 +109,11 @@ input.text.name:hover, input.text.name:focus { border-color: var(--border); }
 .import-meta input.text { flex: 1; }
 /* Keymap */
 .keymap-toolbar { flex-wrap: wrap; gap: 12px; }
+.keyboard-fit { width: 100%; min-width: 0; }
 .keyboard { position: relative; margin: 4px auto 8px; }
-.key { position: absolute; padding: 2px 3px; border-radius: 6px; font-size: 10px; line-height: 1.15; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; text-align: center; background: var(--card); box-shadow: inset 0 -2px 0 var(--border); }
+.key { position: absolute; padding: 1px 2px; border-radius: 6px; font-size: inherit; line-height: 1.15; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; text-align: center; background: var(--card); box-shadow: inset 0 -2px 0 var(--border); }
 .key-label { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.key-tag { font-size: 8px; color: var(--muted); }
+.key-tag { font-size: 0.75em; color: var(--muted); }
 .key.selected { outline: 2px solid var(--accent); outline-offset: 1px; z-index: 1; }
 .key.pending { border: 2px dashed var(--accent); }
 .key.changed { background: #f3efff; }

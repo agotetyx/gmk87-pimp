@@ -18,7 +18,7 @@ import {
 } from "../lib/keymap";
 import { hidUsage } from "../lib/keytester";
 
-const UNIT = 40;
+const MAX_UNIT = 44;
 /** The last keymap read, so the Key Tester also works when the keyboard is on 2.4 GHz or Bluetooth. */
 const CACHE = "keymap-view";
 
@@ -29,7 +29,6 @@ function cachedView(): KeymapView | null {
     return null;
   }
 }
-const GAP = 3;
 
 interface Props {
   status: DeviceStatus;
@@ -360,25 +359,41 @@ interface KeyRender {
   content: ReactNode;
 }
 
+/** The keyboard, scaled to fit the width it is given (never wider than 44 px per key). */
 function KeyboardDrawing({ view, render }: { view: KeymapView; render: (k: KeymapView["layout"][number]) => KeyRender }) {
-  const width = Math.max(...view.layout.map((k) => k.x + k.w)) * UNIT;
-  const height = Math.max(...view.layout.map((k) => k.y + 1)) * UNIT;
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const units = Math.max(...view.layout.map((k) => k.x + k.w));
+  const rows = Math.max(...view.layout.map((k) => k.y + 1));
+  const unit = Math.min(MAX_UNIT, width / units);
+  const gap = Math.max(2, unit * 0.07);
   return (
-    <div className="keyboard" style={{ width, height }}>
-      {view.layout.map((k) => {
-        const r = render(k);
-        return (
-          <button
-            key={`${k.row},${k.col}`}
-            className={r.className}
-            title={r.title}
-            onClick={r.onClick}
-            style={{ left: k.x * UNIT, top: k.y * UNIT, width: k.w * UNIT - GAP, height: UNIT - GAP }}
-          >
-            {r.content}
-          </button>
-        );
-      })}
+    <div ref={ref} className="keyboard-fit">
+      {width > 0 && (
+        <div className="keyboard" style={{ width: units * unit, height: rows * unit, fontSize: Math.max(8, unit * 0.27) }}>
+          {view.layout.map((k) => {
+            const r = render(k);
+            return (
+              <button
+                key={`${k.row},${k.col}`}
+                className={r.className}
+                title={r.title}
+                onClick={r.onClick}
+                style={{ left: k.x * unit, top: k.y * unit, width: k.w * unit - gap, height: unit - gap }}
+              >
+                {r.content}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
