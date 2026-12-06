@@ -133,7 +133,8 @@ The firmware starts a fresh, erased flash slot at each write, so any byte not wr
 | Upload replaces **both** Slots; images can't be read back | [cap][GC] |
 | About 5.2 s for 2 Frames (2 341 packets) | [cap] |
 | Cable only ("Only the wired mode upload is supported!") | [exe] `lan_en.xml` |
-| **Confirmed on V0112** (Gate D, 2026-12-06): layout, byte order and Slot switching | owner's Keyboard |
+| **Confirmed on V0112** (Gate D, 2026-12-06): layout, byte order and Slot switching; 86 Frames across both Slots | owner's Keyboard |
+| `0x23` Start Upload replies only after the flash erase: **~30 s for 84–86 Frames** (the app waits up to 120 s; the reference uploader 50 s) | owner's Keyboard |
 
 Sequence, exactly as the vendor app sends it in the captures [cap] (`tests/golden.rs`). The extra leading `01` is the vendor app's own; there is **no** `01` after `23`. GMK87Control and reference.py send one there, and our earlier reading of the exe's call order suggested it, but the capture is the stronger evidence:
 
