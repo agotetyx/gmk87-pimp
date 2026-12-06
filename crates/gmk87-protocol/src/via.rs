@@ -130,6 +130,17 @@ pub fn parse_protocol_version(reply: &[u8]) -> u16 {
     u16::from_be_bytes([reply[1], reply[2]])
 }
 
+/// Layer count from a checked `GetLayerCount` reply.
+pub fn parse_layer_count(reply: &[u8]) -> u8 {
+    reply[1]
+}
+
+/// Keymap bytes from a checked `GetKeymapBuffer` reply, if it answers the requested offset.
+pub fn parse_keymap_chunk(reply: &[u8], offset: u16, size: u8) -> Option<&[u8]> {
+    let size = usize::from(size.min(MAX_KEYMAP_CHUNK));
+    (u16::from_be_bytes([reply[1], reply[2]]) == offset).then(|| &reply[4..4 + size])
+}
+
 /// Value bytes from a checked `CustomGet` reply.
 pub fn parse_custom_value(reply: &[u8], len: usize) -> &[u8] {
     &reply[3..3 + len]

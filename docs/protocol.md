@@ -175,6 +175,7 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
 - The clock bytes read back are the time of the last write, not live time.
 - VIA channel 3 reads back the same effect (18), brightness (9) and speed (2) as the Settings Block: **one lighting store, two views**. VIA's hue byte (39) equals block offset 9, so offset 9 is the VIA hue; VIA saturation read 255.
 
+- **Keymap (read 2026-12-06, `research/keymap-original-2026-12-06.json`):** 4 Layers. The Fn key (5,10) holds **`MO(1)` (`0x5221`)** and works, unlike GMK87Control's V0112, so both `0x5221` and `0x5F10` count as Fn. **Fn+Space (Layer 1, 5,8) holds the bootloader key `0x7C00`**: the app locks that position and never writes `0x7C00`. The knob turns are (7,0) Volume Down and (7,1) Volume Up; the press is (0,14) Mute. Layer 1 uses the QMK RGB keys (`0x7820`–`0x782A`) and vendor keys `0x7F00`–`0x7F0A` for lighting, connection mode and Screen. Layers 2 and 3 are copies of Layer 0 that no key switches to.
 - Reactive Effects (respond to typing), confirmed by the owner: 7 Slowly Off, 8 Stone, 9 Laser, 17 Trigger Colour, 18 Centre Spread.
 
 ## 8. Open points (resolved during the build, with approval)

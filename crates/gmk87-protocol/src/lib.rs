@@ -3,6 +3,8 @@
 
 pub mod device;
 pub mod frames;
+pub mod keycodes;
+pub mod keymap;
 pub mod sequence;
 pub mod settings;
 pub mod vendor;

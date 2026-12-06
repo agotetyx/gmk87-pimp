@@ -63,7 +63,7 @@ Test-first, against recorded traffic:
 
 **Done when:** a 2-Slot Upload of up to 86 Frames total works, Screen Source switching works, and the Keyboard behaves normally afterwards.
 
-## 5. Design editor
+## 5. Design editor (dropped 2026-12-06: the owner found it not worth it; importing images and GIFs covers the Screen)
 
 - A 240×135 canvas with layers: text (system and imported fonts), images, shapes and imported GIFs. Move, resize and reorder layers.
 - A frame timeline: add, duplicate, delete and reorder frames, with the 86-Frame limit shown.

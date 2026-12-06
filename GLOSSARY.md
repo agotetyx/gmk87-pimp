@@ -87,8 +87,38 @@ The assignment of a function to every key position on each of the Keyboard's fou
 _Avoid_: layout (that means the physical key arrangement), bindings
 
 **Layer**:
-One of four complete Keymaps, switched between with the Fn key.
+One of four complete Keymaps, switched between with the Fn key or a Layer key.
 _Avoid_: profile, page
+
+**Keycode**:
+The function assigned to one key position on one Layer: a normal key, a media key, a Layer key or one of the Keyboard's own special keys.
+_Avoid_: binding, mapping, action
+
+**Fn Key**:
+The key that reaches Layer 1, where the Keyboard's own controls live (connection mode, lighting); the app won't remove the last one without confirmation.
+
+**Locked Key**:
+A key position the app never changes, because it holds the bootloader key (on the factory Keymap, Fn+Space).
+_Avoid_: protected key, reserved key
+_Avoid_: function key (that means F1–F12), MO(1)
+
+**Original Keymap**:
+The copy of all four Layers the app saves the first time it reads a Keyboard, used by Reset to original.
+_Avoid_: factory keymap, default keymap
+
+**Pending Change**:
+A Keycode picked in the app but not yet written to the Keyboard; written only when the user presses Apply.
+_Avoid_: draft, unsaved key
+
+**Key Tester**:
+A view of the whole Keyboard that lights up each key as it is pressed, so the user can check keys and remaps; it only listens to typing and sends nothing to the Keyboard.
+_Avoid_: playground, key test mode
+
+## Connection
+
+**Connection Mode**:
+How the Keyboard is currently linked to the computer: Cable, 2.4 GHz (through the Receiver) or Bluetooth.
+_Avoid_: transport, wired/wireless mode
 
 ## Designs
 

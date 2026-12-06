@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 use gmk87_protocol::sequence::{Step, Wait};
 use gmk87_protocol::settings::{SettingsBlock, SHORT_LEN};
 use gmk87_protocol::vendor::{Reply, REPORT_LEN as VENDOR_REPORT_LEN};
+use gmk87_protocol::keycodes::Numbering;
+use gmk87_protocol::keymap::{self, KeyChange, Keymap};
 use gmk87_protocol::{sequence, via};
 
 const NORMAL_WAIT: Duration = Duration::from_secs(5);
@@ -23,6 +25,7 @@ pub enum ChannelError {
     Rejected { command: u8, position: u32 },
     Via(via::ReplyError),
     Settings(String),
+    Keymap(String),
 }
 
 impl std::fmt::Display for ChannelError {
@@ -33,6 +36,7 @@ impl std::fmt::Display for ChannelError {
             Self::Rejected { command, position } => write!(f, "the Keyboard rejected command {command:#04x} at position {position}"),
             Self::Via(e) => write!(f, "{e}"),
             Self::Settings(e) => write!(f, "{e}"),
+            Self::Keymap(e) => write!(f, "{e}"),
         }
     }
 }
@@ -198,6 +202,41 @@ impl<Io: ReportIo> ViaChannel<Io> {
         Ok(via::parse_protocol_version(&reply))
     }
 
+    pub fn layer_count(&mut self) -> Result<u8, ChannelError> {
+        let reply = self.transact(&via::get_layer_count())?;
+        Ok(via::parse_layer_count(&reply))
+    }
+
+    /// Reads all four Layers (35 small reads). Refuses a Keyboard that reports another Layer count.
+    pub fn read_keymap(&mut self, mut progress: impl FnMut(usize, usize)) -> Result<Keymap, ChannelError> {
+        let layers = self.layer_count()?;
+        if layers != keymap::LAYERS {
+            return Err(ChannelError::Keymap(format!("the Keyboard reports {layers} Layers, expected {}", keymap::LAYERS)));
+        }
+        let mut buf = Vec::with_capacity(keymap::BUFFER_LEN);
+        for (offset, size) in keymap::read_chunks() {
+            let reply = self.transact(&via::get_keymap_buffer(offset, size))?;
+            let chunk = via::parse_keymap_chunk(&reply, offset, size)
+                .ok_or_else(|| ChannelError::Keymap(format!("keymap read answered the wrong offset (asked {offset})")))?;
+            buf.extend_from_slice(chunk);
+            progress(buf.len(), keymap::BUFFER_LEN);
+        }
+        Keymap::from_buffer(&buf).map_err(|e| ChannelError::Keymap(e.to_string()))
+    }
+
+    /// WRITES one key. The firmware saves it immediately. The bootloader key is refused.
+    pub fn set_keycode(&mut self, numbering: Numbering, change: KeyChange) -> Result<(), ChannelError> {
+        let KeyChange { pos, code } = change;
+        if numbering.is_forbidden(code) {
+            return Err(ChannelError::Keymap(format!("refusing to write {} (ADR 0003)", numbering.label(code))));
+        }
+        if pos.layer >= keymap::LAYERS || pos.row >= keymap::ROWS || pos.col >= keymap::COLS {
+            return Err(ChannelError::Keymap(format!("key position {pos:?} is outside the keymap")));
+        }
+        self.transact(&via::set_keycode(pos.layer, pos.row, pos.col, code))?;
+        Ok(())
+    }
+
     /// Reads one V0112 lighting value from VIA custom channel 3 (read-only).
     pub fn get_lighting(&mut self, value: via::LightingValue) -> Result<Vec<u8>, ChannelError> {
         let len = if value == via::LightingValue::Color { 2 } else { 1 };
@@ -266,5 +305,57 @@ mod tests {
         for p in &ch.io.sent {
             assert!(gmk87_protocol::vendor::Command::try_from(p[3]).is_ok());
         }
+    }
+
+    /// A fake VIA interface holding a keymap buffer.
+    struct FakeVia {
+        buf: Vec<u8>,
+        pending: VecDeque<Vec<u8>>,
+        writes: usize,
+    }
+
+    impl ReportIo for FakeVia {
+        fn write(&mut self, report: &[u8]) -> Result<(), ChannelError> {
+            let d = &report[1..];
+            let mut reply = d.to_vec();
+            match d[0] {
+                0x11 => reply[1] = 4,
+                0x12 => {
+                    let off = usize::from(u16::from_be_bytes([d[1], d[2]]));
+                    let n = usize::from(d[3]);
+                    reply[4..4 + n].copy_from_slice(&self.buf[off..off + n]);
+                }
+                0x05 => {
+                    let i = ((usize::from(d[1]) * 8 + usize::from(d[2])) * 15 + usize::from(d[3])) * 2;
+                    self.buf[i] = d[4];
+                    self.buf[i + 1] = d[5];
+                    self.writes += 1;
+                }
+                _ => unreachable!("unexpected VIA command {:#04x}", d[0]),
+            }
+            self.pending.push_back(reply);
+            Ok(())
+        }
+
+        fn read(&mut self, _timeout: Duration) -> Result<Option<Vec<u8>>, ChannelError> {
+            Ok(self.pending.pop_front())
+        }
+    }
+
+    #[test]
+    fn reads_and_writes_the_keymap() {
+        use gmk87_protocol::keymap::KeyPos;
+        let buf: Vec<u8> = (0..keymap::BUFFER_LEN).map(|i| i as u8).collect();
+        let mut via = ViaChannel::new(FakeVia { buf: buf.clone(), pending: VecDeque::new(), writes: 0 });
+        let map = via.read_keymap(|_, _| {}).unwrap();
+        assert_eq!(map.to_buffer(), buf);
+
+        let pos = KeyPos { layer: 3, row: 2, col: 5 };
+        via.set_keycode(Numbering::Modern, KeyChange { pos, code: 0x0029 }).unwrap();
+        assert_eq!(via.read_keymap(|_, _| {}).unwrap().get(pos).unwrap(), 0x0029);
+
+        let refused = via.set_keycode(Numbering::Modern, KeyChange { pos, code: 0x7C00 });
+        assert!(matches!(refused, Err(ChannelError::Keymap(_))));
+        assert_eq!(via.io.writes, 1, "the bootloader key never reaches the Keyboard");
     }
 }
