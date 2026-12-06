@@ -11,3 +11,4 @@ hidapi = { version = "2", features = ["macos-shared-device"] }
 
 [dev-dependencies]
 chrono = "0.4"
+gmk87-render = { path = "../gmk87-render" }

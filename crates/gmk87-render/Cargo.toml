@@ -6,3 +6,5 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+gmk87-protocol = { version = "0.1.0", path = "../gmk87-protocol" }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp"] }

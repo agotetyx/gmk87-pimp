@@ -110,3 +110,16 @@ fn upload_matches_vendor_capture() {
     let captured: Vec<_> = captured.into_iter().map(|p| p.bytes).collect();
     assert_same(&ours, &captured);
 }
+
+/// The captured Upload is two solid-colour Frames. Each fills exactly the first 64 800 bytes
+/// (240×135 RGB565); the vendor app fills the rest of the 64 KiB with leftover memory, which the
+/// Keyboard ignores, so our zero padding is equivalent.
+#[test]
+fn captured_frames_are_240x135_solid_with_junk_padding() {
+    let stream: Vec<u8> = outs("gmk87sniffed").iter().filter(|p| p.cmd() == 0x21).flat_map(|p| p.payload().to_vec()).collect();
+    for frame in stream.chunks(frames::FRAME_BYTES) {
+        let pixels = &frame[..frames::PIXEL_BYTES];
+        assert!(pixels.chunks(2).all(|px| px == &pixels[..2]), "image area is one colour");
+        assert!(frame[frames::PIXEL_BYTES..].iter().any(|&b| b != 0), "padding is not zeroed by the vendor app");
+    }
+}

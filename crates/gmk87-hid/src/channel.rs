@@ -143,6 +143,20 @@ impl<Io: ReportIo> VendorChannel<Io> {
         self.run(&sequence::write_settings(block), |_, _| {})?;
         Ok(())
     }
+
+    /// Replaces both Slots. `block` should be freshly read; its frame counts are set from the
+    /// Slots. Frames are 64 KiB each (`gmk87_render::encode`). Reports progress as (done, total).
+    pub fn upload(
+        &mut self,
+        block: &SettingsBlock,
+        slot1: &[Vec<u8>],
+        slot2: &[Vec<u8>],
+        progress: impl FnMut(usize, usize),
+    ) -> Result<(), ChannelError> {
+        let steps = sequence::upload(block, slot1, slot2).map_err(|e| ChannelError::Settings(e.to_string()))?;
+        self.run(&steps, progress)?;
+        Ok(())
+    }
 }
 
 /// Report length of vendor output reports, for sanity checks by callers.
