@@ -87,14 +87,20 @@ Decided with the owner on 2026-12-06:
 
 **Done when:** a remap survives unplugging, backup then restore round-trips, and Fn still works.
 
-## 6b. Wireless experiment
+## 6b. Wireless (2.4 GHz)
 
 Goal (owner): use the app with the Keyboard on the 2.4 GHz Receiver. No one has published wireless control of the GMK87; gmk87-mods reports vendor commands through the Receiver turn into phantom keystrokes.
 
-1. **Look only:** with the Receiver plugged in and the Keyboard paired over Bluetooth, list the interfaces each exposes. Nothing is sent.
-2. 🔒 **Gate F:** if a VIA interface appears, one read-only VIA version request over it, with the owner watching for phantom typing. The vendor channel over the Receiver stays blocked.
-3. If clean: Keymap reads over wireless. Writes stay cable-only until a later gate.
-4. Battery level only if the system already reports it for Bluetooth; nothing is sent for it.
+Done: look-only listing, Gates F, F2, G, G2, H (protocol.md §7b). VIA reads and writes relay to the Keyboard; VIA lighting *reads* over the Receiver are wrong and not used.
+
+**Gate I1 (2026-12-07):** macOS refused to open the Receiver's vendor interface ("not permitted"): on the Receiver it shares a USB interface with the keyboard and mouse, so it needs Input Monitoring. Nothing was sent.
+
+Decisions (owner, 2026-12-07):
+- **macOS: VIA only over 2.4 GHz.** The app never asks for Input Monitoring. Wireless: Keymap (fully editable), Key Lighting effect, brightness, speed and colour (hue/saturation via VIA). Cable only: rainbow, direction, Logo Bar, Win-lock, Screen, clock.
+- The Lighting tab shows the values last read over the cable, with a note, because VIA lighting reads over the Receiver are untrusted.
+- **Windows (later):** Windows may open the vendor collection of a shared interface without a permission prompt. Test it on a Windows PC with the same gates (I1 read-only Settings Block read, I2 one Logo Bar write) before enabling anything. Not enabled untested.
+- Bluetooth after 2.4 GHz, staged the same way: look-only, read, a key you can feel, lighting.
+- 🔒 **Gate J:** first VIA brightness, speed and colour writes (only the effect was tested at Gate H).
 
 ## Later
 
@@ -114,7 +120,9 @@ Goal (owner): use the app with the Keyboard on the 2.4 GHz Receiver. No one has 
 | C | Lighting writes | Low; tested by GMK87Control on V0112 | Restore the noted settings |
 | D | First Upload on V0112 | Medium; untested on this firmware | Re-upload; worst case, Slots are empty |
 | E | One keycode write | Low; tested by GMK87Control | Write the original keycode back |
+| F–H | VIA reads, a key write, an effect write through the Receiver | Low; phantom keystrokes watched for | Restore the key / effect |
+| J | VIA brightness, speed, colour writes through the Receiver | Low | Set them back |
 
 ## Not in v1
 
-Live Mode, wireless (Receiver/Bluetooth), battery level, drawing tools, macros, Boot Animation, Clock Face Assets, custom firmware.
+Live Mode, Bluetooth, the vendor channel over the Receiver, battery level, drawing tools, macros, Boot Animation, Clock Face Assets, custom firmware.

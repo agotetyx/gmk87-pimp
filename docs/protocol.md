@@ -189,7 +189,8 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
 - **The lighting values read over the Receiver were wrong:** the Keyboard was showing a rainbow effect while the Receiver reported effect 6, orange. VIA lighting **reads over 2.4 GHz are not trusted**.
 - **Gate G2:** Layer 0 Menu → A through the Receiver; the owner pressed Menu and typed "a". Restored. **Wireless key writes reach the Keyboard** (this also confirms Gates F2/G were not the Receiver answering itself, at least for the keymap).
 - **Gate H:** VIA channel 3 effect = 1 + save through the Receiver; the owner saw the Keyboard switch to Wave. **Wireless lighting writes reach the Keyboard.**
-- No phantom keystrokes at any VIA gate. The vendor channel over the Receiver remains blocked.
+- No phantom keystrokes at any VIA gate.
+- **Gate I1 (2026-12-07):** opening the Receiver's vendor `0xFF1C` on macOS failed with `(0xE00002E2) not permitted`. On the Receiver it sits on interface 2 with the keyboard, mouse and consumer collections, so macOS requires Input Monitoring. Nothing was sent. Decision: the app uses VIA only over 2.4 GHz (ADR 0003). Windows untested.
 
 ## 8. Open points (resolved during the build, with approval)
 
