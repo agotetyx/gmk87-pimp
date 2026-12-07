@@ -115,11 +115,14 @@ export function ScreenTab({ status }: { status: DeviceStatus }) {
   return (
     <div className="stack wide">
       {!connected && (
-        <p className="note">
-          {wireless
-            ? "Connected over 2.4 GHz: sending designs and choosing what the screen shows need the cable. You can still build your Library."
-            : "Connect the keyboard with its cable to send designs. You can still build your Library."}
-        </p>
+        <div className="info-bar" role="status">
+          <span className="info-icon" aria-hidden>ⓘ</span>
+          <div>
+            {wireless ? "Connected via 2.4 GHz receiver." : "Keyboard not connected."}
+            <br />
+            Screen uploads and display settings require a wired connection. You can still build your Library.
+          </div>
+        </div>
       )}
 
       {connected && (
