@@ -123,7 +123,7 @@ export function LightingTab({ status }: { status: DeviceStatus }) {
                 </label>
               )}
               {wireless && view.rainbow && (
-                <p className="muted small">Rainbow was on when last read over the cable; a colour shows only once it's off.</p>
+                <p className="muted small">Rainbow was on when last read over the cable. While it's on, only pale (unsaturated) colours change anything; turn Rainbow off over the cable to see the colour.</p>
               )}
             </>
           )}

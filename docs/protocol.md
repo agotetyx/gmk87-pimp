@@ -191,6 +191,10 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
 - **Gate H:** VIA channel 3 effect = 1 + save through the Receiver; the owner saw the Keyboard switch to Wave. **Wireless lighting writes reach the Keyboard.**
 - No phantom keystrokes at any VIA gate.
 - **Gate I1 (2026-12-07):** opening the Receiver's vendor `0xFF1C` on macOS failed with `(0xE00002E2) not permitted`. On the Receiver it sits on interface 2 with the keyboard, mouse and consumer collections, so macOS requires Input Monitoring. Nothing was sent. Decision: the app uses VIA only over 2.4 GHz (ADR 0003). Windows untested.
+- **Gate J (2026-12-07):** VIA channel 3 writes + save through the Receiver, checked by eye:
+  - **Brightness** 0/9 toggles: the keys went dark and bright. Works.
+  - **Speed** 9 → 0 on Wave: slow to fast. Works.
+  - **Colour** (hue/sat) red, green, blue: no visible change, because the Keyboard's rainbow flag (block offset 5) was on. **Saturation 0 (white) turned the rainbow Wave solid white**, so the colour write reaches the Keyboard and saturation applies even under rainbow; hue is hidden while rainbow is on. Rainbow itself can only be turned off over the cable.
 
 ## 8. Open points (resolved during the build, with approval)
 

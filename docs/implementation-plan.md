@@ -100,7 +100,7 @@ Decisions (owner, 2026-12-07):
 - The Lighting tab shows the values last read over the cable, with a note, because VIA lighting reads over the Receiver are untrusted.
 - **Windows (later):** Windows may open the vendor collection of a shared interface without a permission prompt. Test it on a Windows PC with the same gates (I1 read-only Settings Block read, I2 one Logo Bar write) before enabling anything. Not enabled untested.
 - Bluetooth after 2.4 GHz, staged the same way: look-only, read, a key you can feel, lighting.
-- 🔒 **Gate J:** first VIA brightness, speed and colour writes (only the effect was tested at Gate H).
+- ✅ **Gate J (2026-12-07):** VIA brightness, speed and colour writes through the Receiver reach the Keyboard (protocol.md §7b). Hue shows only with rainbow off, which needs the cable.
 
 ## Later
 
