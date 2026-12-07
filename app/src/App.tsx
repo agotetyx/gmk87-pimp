@@ -31,11 +31,11 @@ export default function App() {
   };
 
   const badge =
-    status.state === "connected"
-      ? `GMK87 ${status.firmware}${status.writable ? "" : " · read-only"}`
-      : status.state === "receiverOnly"
-        ? "Receiver only"
-        : "Not connected";
+    status.state !== "connected"
+      ? "Not connected"
+      : status.link === "receiver"
+        ? "GMK87 · 2.4 GHz"
+        : `GMK87 ${status.firmware}${status.writable ? "" : " · read-only"}`;
 
   return (
     <div className="app">

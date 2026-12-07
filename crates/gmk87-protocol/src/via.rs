@@ -84,6 +84,27 @@ pub fn set_lighting(value: LightingValue, bytes: &[u8]) -> Request {
     request(Command::CustomSet, &args)
 }
 
+/// An RGB colour as the hue and saturation VIA's colour value takes (both 0–255, QMK scale).
+/// Brightness is a separate value, so the colour's own lightness is dropped.
+pub fn hue_sat(rgb: [u8; 3]) -> [u8; 2] {
+    let [r, g, b] = rgb.map(f32::from);
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let delta = max - min;
+    if max == 0.0 || delta == 0.0 {
+        return [0, 0];
+    }
+    let degrees = if max == r {
+        60.0 * ((g - b) / delta).rem_euclid(6.0)
+    } else if max == g {
+        60.0 * ((b - r) / delta + 2.0)
+    } else {
+        60.0 * ((r - g) / delta + 4.0)
+    };
+    let hue = (degrees / 360.0 * 256.0).round() as u32 % 256;
+    [hue as u8, (delta / max * 255.0).round() as u8]
+}
+
 /// WRITES: persists the lighting channel.
 pub fn save_lighting() -> Request {
     request(Command::CustomSave, &[LIGHTING_CHANNEL])
@@ -196,5 +217,21 @@ mod tests {
         assert_eq!(parse_protocol_version(v), 11);
 
         assert_eq!(check_reply(&req, &[0u8; 8]), Err(ReplyError::TooShort));
+    }
+}
+
+#[cfg(test)]
+mod hue_tests {
+    use super::hue_sat;
+
+    #[test]
+    fn colours_map_to_qmk_hue_and_saturation() {
+        assert_eq!(hue_sat([255, 0, 0]), [0, 255]);
+        assert_eq!(hue_sat([0, 255, 0]), [85, 255]);
+        assert_eq!(hue_sat([0, 0, 255]), [171, 255]);
+        assert_eq!(hue_sat([255, 0, 255]), [213, 255]);
+        assert_eq!(hue_sat([255, 255, 255]), [0, 0]);
+        assert_eq!(hue_sat([0, 0, 0]), [0, 0]);
+        assert_eq!(hue_sat([255, 128, 128]), [0, 127]);
     }
 }

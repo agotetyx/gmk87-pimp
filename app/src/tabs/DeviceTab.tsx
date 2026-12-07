@@ -2,14 +2,26 @@ import { DeviceStatus, EFFECTS, SCREEN_SOURCES, refresh, syncClock } from "../li
 
 export function DeviceTab({ status }: { status: DeviceStatus }) {
   if (status.state === "disconnected") {
-    return <Empty title="No GMK87 found" body="Connect the keyboard with its USB cable." />;
+    return <Empty title="No GMK87 found" body="Connect the keyboard with its USB cable, or plug in its 2.4 GHz receiver." />;
   }
-  if (status.state === "receiverOnly") {
+  if (status.link === "receiver") {
     return (
-      <Empty
-        title="Only the 2.4 GHz receiver is connected"
-        body="Plug in the keyboard's cable to change settings. Wireless control comes in a later version."
-      />
+      <div className="stack">
+        <section className="card">
+          <h2>Keyboard</h2>
+          <dl>
+            <dt>Model</dt><dd>Zuoya GMK87</dd>
+            <dt>Connection</dt><dd>2.4 GHz receiver</dd>
+            <dt>VIA protocol</dt><dd>{status.viaProtocol ?? "no answer yet"}</dd>
+            <dt>Over 2.4 GHz</dt>
+            <dd>Keymap, and Key Lighting effect, brightness, speed and colour.</dd>
+            <dt>Needs the cable</dt>
+            <dd>Screen uploads, clock sync, rainbow, direction, the Logo Bar, Win-lock, and reading the current settings.</dd>
+          </dl>
+          {status.error && <p className="error">{status.error}</p>}
+          <button onClick={refresh}>Refresh</button>
+        </section>
+      </div>
     );
   }
 

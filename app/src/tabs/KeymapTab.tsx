@@ -40,7 +40,8 @@ const FOLDED = ["Other", "More keys"];
 const PICK_GROUPS = ["Media", "Layers", "Connection", "Lighting", "Screen", "Other", "More keys"];
 
 export function KeymapTab({ status, onDirtyChange }: Props) {
-  const connected = status.state === "connected";
+  const link = status.state === "connected" ? status.link : null;
+  const connected = link !== null;
   const [view, setView] = useState<KeymapView | null>(null);
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
@@ -76,9 +77,10 @@ export function KeymapTab({ status, onDirtyChange }: Props) {
   }, [show]);
 
   useEffect(() => {
-    if (connected) load();
+    // Re-read when the link changes too (cable ↔ 2.4 GHz).
+    if (link) load();
     else setView(null);
-  }, [connected, load]);
+  }, [link, load]);
 
   useEffect(() => onDirtyChange(pending.size > 0), [pending, onDirtyChange]);
 
@@ -199,14 +201,14 @@ export function KeymapTab({ status, onDirtyChange }: Props) {
     if (!cached) {
       return (
         <div className="empty">
-          <h2>Connect the keyboard by cable</h2>
-          <p>The keymap is read and changed over the cable. After the first read, the Key Tester works wirelessly too.</p>
+          <h2>Connect the keyboard</h2>
+          <p>Plug in its cable or its 2.4 GHz receiver to read and change the keymap. After the first read, the Key Tester works with no connection too.</p>
         </div>
       );
     }
     return (
       <div className="stack wide">
-        <p className="note">The keyboard isn't on the cable, so editing is off. The Key Tester uses the keymap read last time.</p>
+        <p className="note">The keyboard isn't connected (cable or 2.4 GHz receiver), so editing is off. The Key Tester uses the keymap read last time.</p>
         <KeyTester view={cached} label={(c) => cached.labels[c] ?? `0x${c.toString(16).toUpperCase().padStart(4, "0")}`} />
       </div>
     );
@@ -393,7 +395,7 @@ export function KeymapTab({ status, onDirtyChange }: Props) {
               </div>
             )}
             <div className="row">
-              <button className="primary" disabled={changes.length === 0 || writing || !status.writable} onClick={() => apply(false)}>
+              <button className="primary" disabled={changes.length === 0 || writing || !(status.state === "connected" && status.writable)} onClick={() => apply(false)}>
                 {writing ? "Writing…" : `Accept ${changes.length} change${changes.length === 1 ? "" : "s"}`}
               </button>
               <button disabled={changes.length === 0 || writing} onClick={() => setPending(new Map())}>Discard</button>

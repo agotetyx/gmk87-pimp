@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  DeviceStatus, EFFECTS, LOGO_COLORS, LOGO_MODES, SettingsPatch, SettingsView, applySettings,
+  DEFAULT_SETTINGS, DeviceStatus, EFFECTS, LOGO_COLORS, LOGO_MODES, SettingsPatch, SettingsView, applySettings,
+  rememberWirelessChange, rememberedSettings,
 } from "../lib/device";
 
 /** Raw speed is 0 = fastest … 9 = slowest; the slider shows slow → fast. */
@@ -13,7 +14,7 @@ const fromHex = (hex: string): [number, number, number] => [1, 3, 5].map((i) => 
  * Edits are shown at once and sent to the Keyboard after a short pause, so dragging a slider
  * makes one write rather than dozens (every write erases a flash page).
  */
-function usePendingChanges(settings: SettingsView | null, busy: boolean) {
+function usePendingChanges(settings: SettingsView | null, busy: boolean, onSend?: (patch: SettingsPatch) => void) {
   const [pending, setPending] = useState<SettingsPatch>({});
   const queued = useRef<SettingsPatch>({});
   const timer = useRef<number | undefined>(undefined);
@@ -35,6 +36,7 @@ function usePendingChanges(settings: SettingsView | null, busy: boolean) {
       const toSend = queued.current;
       queued.current = {};
       sent.current = true;
+      onSend?.(toSend);
       applySettings(toSend);
     }, 450);
   };
@@ -46,12 +48,26 @@ function usePendingChanges(settings: SettingsView | null, busy: boolean) {
 
 export function LightingTab({ status }: { status: DeviceStatus }) {
   const connected = status.state === "connected" ? status : null;
-  const { view, change, dirty } = usePendingChanges(connected?.settings ?? null, connected?.busy ?? false);
+  const wireless = connected?.link === "receiver";
+  // Over 2.4 GHz the lighting can't be read, so the tab starts from what the cable last read
+  // and keeps whatever has been sent since.
+  const [remembered] = useState(rememberedSettings);
+  const [assumed, setAssumed] = useState<SettingsView>(remembered?.settings ?? DEFAULT_SETTINGS);
+  const onSend = wireless
+    ? (patch: SettingsPatch) => {
+        setAssumed((a) => ({ ...a, ...patch }));
+        rememberWirelessChange(patch, assumed);
+      }
+    : undefined;
+  const base = wireless ? assumed : connected?.settings ?? null;
+  const { view, change, dirty } = usePendingChanges(base, connected?.busy ?? false, onSend);
 
   if (!connected || !view) {
-    return <p className="muted">Connect the keyboard with its cable to change lighting.</p>;
+    return <p className="muted">Connect the keyboard with its cable or its 2.4 GHz receiver to change lighting.</p>;
   }
   const locked = !connected.writable || connected.unstable;
+  /** Needs the vendor channel, which the app only opens over the cable. */
+  const cableOnly = locked || wireless;
   const effect = EFFECTS[view.effect];
   const usesColor = effect?.color === "custom";
   const logoMode = LOGO_MODES.find((m) => m.value === view.logoMode);
@@ -59,6 +75,15 @@ export function LightingTab({ status }: { status: DeviceStatus }) {
   return (
     <div className="stack">
       <StatusLine saving={dirty || connected.busy} error={connected.error} unstable={connected.unstable} />
+      {wireless && (
+        <p className="note">
+          Connected over 2.4 GHz. The keyboard can't report its lighting wirelessly, so{" "}
+          {remembered?.readAt
+            ? `this shows what the app last read over the cable (${new Date(remembered.readAt).toLocaleString()}), plus changes made here.`
+            : "until the app reads it once over the cable, these are defaults, plus changes made here."}{" "}
+          Rainbow, direction, the Logo Bar and Win-lock need the cable.
+        </p>
+      )}
 
       <section className="card">
         <h2>Key Lighting</h2>
@@ -76,8 +101,8 @@ export function LightingTab({ status }: { status: DeviceStatus }) {
             ends={["Slow", "Fast"]} onChange={(v) => change({ speed: MAX_SPEED - v })}
           />
           <label className="row">
-            <input type="checkbox" checked={view.reverseDirection} disabled={locked} onChange={(e) => change({ reverseDirection: e.target.checked })} />
-            Reverse direction
+            <input type="checkbox" checked={view.reverseDirection} disabled={cableOnly} onChange={(e) => change({ reverseDirection: e.target.checked })} />
+            Reverse direction{wireless && <CableOnly />}
           </label>
         </div>
 
@@ -88,44 +113,47 @@ export function LightingTab({ status }: { status: DeviceStatus }) {
           {usesColor && (
             <>
               <label className="row">
-                <input type="checkbox" checked={view.rainbow} disabled={locked} onChange={(e) => change({ rainbow: e.target.checked })} />
-                Rainbow
+                <input type="checkbox" checked={view.rainbow} disabled={cableOnly} onChange={(e) => change({ rainbow: e.target.checked })} />
+                Rainbow{wireless && <CableOnly />}
               </label>
-              {!view.rainbow && (
+              {(!view.rainbow || wireless) && (
                 <label className="row">
                   <input type="color" value={toHex(view.color)} disabled={locked} onChange={(e) => change({ color: fromHex(e.target.value) })} />
                   {toHex(view.color)}
                 </label>
+              )}
+              {wireless && view.rainbow && (
+                <p className="muted small">Rainbow was on when last read over the cable; a colour shows only once it's off.</p>
               )}
             </>
           )}
         </div>
       </section>
 
-      <section className="card">
-        <h2>Logo Bar</h2>
+      <section className={wireless ? "card cable-only" : "card"}>
+        <h2>Logo Bar{wireless && <CableOnly />}</h2>
         <div className="controls">
           <label className="row">
             Mode
-            <select value={view.logoMode} disabled={locked} onChange={(e) => change({ logoMode: Number(e.target.value) })}>
+            <select value={view.logoMode} disabled={cableOnly} onChange={(e) => change({ logoMode: Number(e.target.value) })}>
               {LOGO_MODES.map((m) => <option key={m.value} value={m.value}>{m.name}</option>)}
               {!logoMode && <option value={view.logoMode} disabled>Mode {view.logoMode} (not supported)</option>}
             </select>
           </label>
           <Slider
-            label="Brightness" min={0} max={9} value={view.logoBrightness} disabled={locked || logoMode?.brightness === false}
+            label="Brightness" min={0} max={9} value={view.logoBrightness} disabled={cableOnly || logoMode?.brightness === false}
             ends={["Off", "Max"]} onChange={(v) => change({ logoBrightness: v })}
           />
           {logoMode?.brightness === false && <p className="muted small">Brightness doesn't apply in {logoMode.name} mode.</p>}
           <label className="row">
-            <input type="checkbox" checked={view.logoRainbow} disabled={locked} onChange={(e) => change({ logoRainbow: e.target.checked })} />
+            <input type="checkbox" checked={view.logoRainbow} disabled={cableOnly} onChange={(e) => change({ logoRainbow: e.target.checked })} />
             Rainbow
           </label>
           {!view.logoRainbow && (
             <div className="swatches">
               {LOGO_COLORS.map((c, i) => (
                 <button
-                  key={c.name} title={c.name} disabled={locked}
+                  key={c.name} title={c.name} disabled={cableOnly}
                   className={i === view.logoColor ? "logo-swatch active" : "logo-swatch"}
                   style={{ background: c.css }} onClick={() => change({ logoColor: i })}
                 >
@@ -138,15 +166,19 @@ export function LightingTab({ status }: { status: DeviceStatus }) {
         <p className="muted small">Some mode names come from another project and haven't all been checked on this keyboard yet.</p>
       </section>
 
-      <section className="card">
-        <h2>Keys</h2>
+      <section className={wireless ? "card cable-only" : "card"}>
+        <h2>Keys{wireless && <CableOnly />}</h2>
         <label className="row">
-          <input type="checkbox" checked={view.winLock} disabled={locked} onChange={(e) => change({ winLock: e.target.checked })} />
+          <input type="checkbox" checked={view.winLock} disabled={cableOnly} onChange={(e) => change({ winLock: e.target.checked })} />
           Win-lock (disables the Windows key)
         </label>
       </section>
     </div>
   );
+}
+
+function CableOnly() {
+  return <span className="tag">Cable only</span>;
 }
 
 function StatusLine({ saving, error, unstable }: { saving: boolean; error: string | null; unstable: boolean }) {

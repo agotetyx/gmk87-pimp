@@ -18,7 +18,7 @@ pub const USAGE_PAGE_FIRMWARE_UPDATE: u16 = 0xFFEF;
 pub enum Connection {
     /// The Keyboard over its cable: settings can be read and written.
     Cable,
-    /// The 2.4 GHz Receiver: recognised, but v1 sends it nothing.
+    /// The 2.4 GHz Receiver: the app opens only its VIA interface (ADR 0003).
     Receiver,
 }
 

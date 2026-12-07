@@ -63,6 +63,13 @@ impl Discovery {
         if cables.next().is_some() { None } else { first }
     }
 
+    /// The 2.4 GHz Receiver, if there is exactly one.
+    pub fn receiver(&self) -> Option<&KeyboardFound> {
+        let mut rx = self.keyboards.iter().filter(|k| k.connection == Connection::Receiver);
+        let first = rx.next();
+        if rx.next().is_some() { None } else { first }
+    }
+
     pub fn receiver_only(&self) -> bool {
         !self.keyboards.is_empty() && self.keyboards.iter().all(|k| k.connection == Connection::Receiver)
     }
@@ -196,6 +203,7 @@ mod tests {
     fn receiver_only_is_reported() {
         let d = group(vec![raw(0x5088, "Wireless Gaming Keyboard", 0xFF1C, 0x92, 3)]);
         assert!(d.receiver_only());
+        assert!(d.receiver().is_some());
         assert!(d.cable().is_none());
     }
 }

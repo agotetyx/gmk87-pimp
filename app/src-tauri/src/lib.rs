@@ -36,7 +36,7 @@ fn apply_settings(device: State<'_, DeviceHandle>, patch: SettingsPatch) {
 fn status_line(s: &DeviceStatus) -> String {
     match s {
         DeviceStatus::Disconnected => "GMK87: not connected".into(),
-        DeviceStatus::ReceiverOnly => "GMK87: plug in the cable to change settings".into(),
+        DeviceStatus::Connected { link: device::Link::Receiver, .. } => "GMK87: connected over 2.4 GHz".into(),
         DeviceStatus::Connected { firmware, writable, .. } => {
             format!("GMK87 {firmware}: connected{}", if *writable { "" } else { " (read-only)" })
         }

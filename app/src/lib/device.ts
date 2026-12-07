@@ -23,9 +23,10 @@ export interface SettingsView {
 
 export type DeviceStatus =
   | { state: "disconnected" }
-  | { state: "receiverOnly" }
   | {
       state: "connected";
+      /** "receiver": 2.4 GHz, VIA only (keymap and Key Lighting effect/brightness/speed/colour). */
+      link: "cable" | "receiver";
       firmware: string;
       viaProtocol: number | null;
       writable: boolean;
@@ -43,8 +44,14 @@ export function useDeviceStatus(): DeviceStatus {
   const [status, setStatus] = useState<DeviceStatus>({ state: "disconnected" });
   useEffect(() => {
     let active = true;
-    invoke<DeviceStatus>("get_status").then((s) => active && setStatus(s));
-    const unlisten = listen<DeviceStatus>("device-status", (e) => setStatus(e.payload));
+    invoke<DeviceStatus>("get_status").then((s) => {
+      rememberCableSettings(s);
+      if (active) setStatus(s);
+    });
+    const unlisten = listen<DeviceStatus>("device-status", (e) => {
+      setStatus(e.payload);
+      rememberCableSettings(e.payload);
+    });
     return () => {
       active = false;
       unlisten.then((f) => f());
@@ -52,6 +59,44 @@ export function useDeviceStatus(): DeviceStatus {
   }, []);
   return status;
 }
+
+const LAST_SETTINGS = "last-cable-settings";
+
+/** Settings last read over the cable, plus any changes made wirelessly since. */
+export interface RememberedSettings {
+  settings: SettingsView;
+  /** When they were last read over the cable (ISO time). */
+  readAt: string;
+}
+
+function rememberCableSettings(s: DeviceStatus) {
+  if (s.state === "connected" && s.link === "cable" && s.settings && !s.busy) {
+    const r: RememberedSettings = { settings: s.settings, readAt: new Date().toISOString() };
+    localStorage.setItem(LAST_SETTINGS, JSON.stringify(r));
+  }
+}
+
+export function rememberedSettings(): RememberedSettings | null {
+  try {
+    const raw = localStorage.getItem(LAST_SETTINGS);
+    return raw ? (JSON.parse(raw) as RememberedSettings) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Records lighting sent over 2.4 GHz, so the next visit shows it. */
+export function rememberWirelessChange(patch: SettingsPatch, fallback: SettingsView) {
+  const r = rememberedSettings() ?? { settings: fallback, readAt: "" };
+  localStorage.setItem(LAST_SETTINGS, JSON.stringify({ ...r, settings: { ...r.settings, ...patch } }));
+}
+
+/** What the Lighting tab starts from over 2.4 GHz when the cable has never been used. */
+export const DEFAULT_SETTINGS: SettingsView = {
+  effect: 1, brightness: 5, speed: 5, reverseDirection: false, rainbow: false, color: [255, 255, 255],
+  winLock: false, logoMode: 0, logoBrightness: 5, logoRainbow: false, logoColor: 0, screenSource: "clock",
+  slotFrames: [0, 0], frameDelayMs: 100, storedClock: null, rawHex: "",
+};
 
 export const refresh = () => invoke("refresh");
 export const syncClock = () => invoke("sync_clock");

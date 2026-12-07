@@ -1,6 +1,10 @@
 //! The device worker: one thread owns all HID access, so commands never overlap on the wire.
 //! It polls for plug/unplug by listing devices (which sends nothing), and on connect runs the
 //! approved handshake: VIA version, Settings Block read, clock sync.
+//!
+//! Over the 2.4 GHz Receiver only the VIA interface is opened (ADR 0003): the handshake is the
+//! VIA version alone, and Key Lighting is written through VIA without reading it back (VIA
+//! lighting reads over the Receiver are wrong, protocol.md §7b).
 
 use std::ffi::CString;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -12,7 +16,8 @@ use gmk87_hid::{discover, ChannelError, VendorChannel, ViaChannel};
 use gmk87_protocol::device::{access, needs_selector_repair, Access, FirmwareLine};
 use gmk87_protocol::keycodes::Numbering;
 use gmk87_protocol::keymap::{KeyChange, Keymap, LAYOUT};
-use gmk87_protocol::settings::{ClockTime, ScreenSource, SettingsBlock};
+use gmk87_protocol::settings::{self as block_limits, ClockTime, ScreenSource, SettingsBlock};
+use gmk87_protocol::via::{self, LightingValue};
 use hidapi::{HidApi, HidDevice};
 use serde::{Deserialize, Serialize};
 
@@ -28,14 +33,15 @@ const STORM_WINDOW: Duration = Duration::from_secs(60);
 /// What the UI shows about the Keyboard.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "state", rename_all = "camelCase")]
+#[allow(clippy::large_enum_variant)] // published a few times a minute at most
 pub enum DeviceStatus {
     /// Nothing found.
     Disconnected,
-    /// Only the 2.4 GHz Receiver: v1 sends it nothing.
-    ReceiverOnly,
-    /// Cable-connected Keyboard.
+    /// The Keyboard, by cable or through the 2.4 GHz Receiver.
     #[serde(rename_all = "camelCase")]
     Connected {
+        link: Link,
+        /// The Keyboard's firmware by cable; "2.4 GHz" through the Receiver (whose version is its own).
         firmware: String,
         via_protocol: Option<u16>,
         writable: bool,
@@ -47,6 +53,14 @@ pub enum DeviceStatus {
         upload: Option<UploadProgress>,
         error: Option<String>,
     },
+}
+
+/// How the app reaches the Keyboard.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Link {
+    Cable,
+    Receiver,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq)]
@@ -199,6 +213,7 @@ impl DeviceHandle {
 }
 
 struct Session {
+    link: Link,
     key: (u16, String),
     via_path: Option<String>,
     line: Option<FirmwareLine>,
@@ -213,11 +228,25 @@ struct Session {
 }
 
 impl Session {
+    /// The key numbering, when the VIA protocol is one the app knows.
+    fn numbering(&self) -> Option<Numbering> {
+        self.via_protocol.and_then(Numbering::for_protocol)
+    }
+
+    /// Cable: a supported firmware line. Receiver: VIA answered with a known protocol.
+    fn writable(&self) -> bool {
+        match self.link {
+            Link::Cable => self.line.is_some(),
+            Link::Receiver => self.numbering().is_some(),
+        }
+    }
+
     fn status(&self) -> DeviceStatus {
         DeviceStatus::Connected {
+            link: self.link,
             firmware: self.firmware.clone(),
             via_protocol: self.via_protocol,
-            writable: self.line.is_some(),
+            writable: self.writable(),
             selector_repaired: self.selector_repaired,
             settings: self.settings.as_ref().map(SettingsView::from),
             last_clock_sync: self.last_clock_sync.clone(),
@@ -302,29 +331,64 @@ fn poll(
             return DeviceStatus::Disconnected;
         }
     };
-    let Some(kb) = found.cable() else {
+    // The cable wins when both are plugged in: it reaches everything.
+    let Some((kb, link)) = found.cable().map(|k| (k, Link::Cable)).or_else(|| found.receiver().map(|k| (k, Link::Receiver)))
+    else {
         *session = None;
         match request {
             Some(Request::Upload(job)) => (job.done)(Err("The keyboard isn't connected by cable.".into())),
-            Some(Request::Keymap(job)) => (job.done)(Err("The keyboard isn't connected by cable.".into())),
+            Some(Request::Keymap(job)) => (job.done)(Err("The keyboard isn't connected.".into())),
             _ => {}
         }
-        return if found.receiver_only() { DeviceStatus::ReceiverOnly } else { DeviceStatus::Disconnected };
+        return DeviceStatus::Disconnected;
     };
 
-    let key = (kb.bcd_device, kb.vendor_path().unwrap_or_default().to_owned());
-    if session.as_ref().map(|s| &s.key) != Some(&key) {
+    let key = match link {
+        Link::Cable => (kb.bcd_device, kb.vendor_path().unwrap_or_default().to_owned()),
+        Link::Receiver => (kb.product_id, kb.via_path().unwrap_or_default().to_owned()),
+    };
+    if session.as_ref().map(|s| (s.link, &s.key)) != Some((link, &key)) {
         connects.retain(|t| t.elapsed() < STORM_WINDOW);
         connects.push(Instant::now());
         let unstable = connects.len() >= STORM_RECONNECTS;
         let auto_sync = !unstable && last_auto_sync.is_none_or(|t| t.elapsed() >= AUTO_SYNC_EVERY);
-        let s = connect(api, kb, key, auto_sync, unstable);
+        let s = match link {
+            Link::Cable => connect(api, kb, key, auto_sync, unstable),
+            Link::Receiver => connect_receiver(api, kb, key, unstable),
+        };
         if s.last_clock_sync.is_some() {
             *last_auto_sync = Some(Instant::now());
         }
         *session = Some(s);
     }
     let s = session.as_mut().expect("session just set");
+
+    if s.link == Link::Receiver {
+        match request {
+            Some(Request::Refresh) => {
+                s.error = None;
+                s.via_protocol = None;
+                match open(api, s.via_path.as_deref()).and_then(via_version) {
+                    Ok(v) => s.via_protocol = Some(v),
+                    Err(e) => s.error = Some(e),
+                }
+            }
+            Some(Request::SyncClock) => s.error = Some(CABLE_ONLY.into()),
+            Some(Request::Apply(patch)) => {
+                s.error = None;
+                if let Err(e) = apply_via(api, s, &patch) {
+                    s.error = Some(e);
+                }
+            }
+            Some(Request::Upload(job)) => (job.done)(Err("Screen uploads need the cable.".into())),
+            Some(Request::Keymap(job)) => {
+                let result = keymap_job(api, s, &job);
+                (job.done)(result);
+            }
+            None => {}
+        }
+        return s.status();
+    }
 
     match request {
         Some(Request::Refresh) => {
@@ -356,6 +420,99 @@ fn poll(
     s.status()
 }
 
+const CABLE_ONLY: &str = "That needs the cable: over 2.4 GHz the app can change only the keymap and Key Lighting effect, brightness, speed and colour.";
+
+/// Asks for the VIA protocol version, with a message that fits the Receiver when it fails.
+fn via_version(d: HidDevice) -> Result<u16, String> {
+    ViaChannel::new(d).protocol_version().map_err(|e| match e {
+        ChannelError::Timeout { .. } => {
+            "The keyboard didn't answer through the receiver. Is it switched on and set to 2.4 GHz? Press a key to wake it, then refresh.".into()
+        }
+        e => e.to_string(),
+    })
+}
+
+/// The Receiver handshake: one VIA version request (Gate F). Nothing else is read or written.
+fn connect_receiver(api: &HidApi, kb: &gmk87_hid::KeyboardFound, key: (u16, String), unstable: bool) -> Session {
+    let mut s = Session {
+        link: Link::Receiver,
+        key,
+        via_path: kb.via_path().map(str::to_owned),
+        line: None,
+        vendor: None,
+        via_protocol: None,
+        selector_repaired: false,
+        settings: None,
+        last_clock_sync: None,
+        unstable,
+        error: None,
+        firmware: "2.4 GHz".into(),
+    };
+    match open(api, kb.via_path()).and_then(via_version) {
+        Ok(v) => s.via_protocol = Some(v),
+        Err(e) => s.error = Some(e),
+    }
+    if s.via_protocol.is_some() && s.numbering().is_none() {
+        s.error = Some(format!(
+            "Through the receiver the keyboard reports VIA protocol {}, which this app doesn't know, so it won't change anything.",
+            s.via_protocol.unwrap_or_default()
+        ));
+    }
+    s
+}
+
+/// The Key Lighting values VIA carries (channel 3), in the order they're sent.
+/// Anything else in the patch needs the vendor channel, which is cable-only.
+fn via_lighting_writes(patch: &SettingsPatch) -> Result<Vec<(LightingValue, Vec<u8>)>, String> {
+    let cable_only = patch.reverse_direction.is_some()
+        || patch.rainbow.is_some()
+        || patch.win_lock.is_some()
+        || patch.logo_mode.is_some()
+        || patch.logo_brightness.is_some()
+        || patch.logo_rainbow.is_some()
+        || patch.logo_color.is_some()
+        || patch.screen_source.is_some()
+        || patch.frame_delay_ms.is_some();
+    if cable_only {
+        return Err(CABLE_ONLY.into());
+    }
+    let mut out = Vec::new();
+    if let Some(v) = patch.effect {
+        out.push((LightingValue::Effect, vec![v.min(block_limits::MAX_EFFECT)]));
+    }
+    if let Some(v) = patch.brightness {
+        out.push((LightingValue::Brightness, vec![v.min(block_limits::MAX_BRIGHTNESS)]));
+    }
+    if let Some(v) = patch.speed {
+        out.push((LightingValue::Speed, vec![v.min(block_limits::MAX_SPEED)]));
+    }
+    if let Some(rgb) = patch.color {
+        out.push((LightingValue::Color, via::hue_sat(rgb).to_vec()));
+    }
+    Ok(out)
+}
+
+/// WRITES Key Lighting through VIA (2.4 GHz), then saves. Nothing is read back: VIA lighting
+/// reads over the Receiver don't match the Keyboard (protocol.md §7b).
+fn apply_via(api: &HidApi, s: &mut Session, patch: &SettingsPatch) -> Result<(), String> {
+    if !s.writable() {
+        return Err("The keyboard didn't answer through the receiver yet. Refresh and try again.".into());
+    }
+    if s.unstable {
+        return Err("The receiver keeps reconnecting, so changes are paused. Wait a minute.".into());
+    }
+    let writes = via_lighting_writes(patch)?;
+    if writes.is_empty() {
+        return Ok(());
+    }
+    let mut via = ViaChannel::new(open(api, s.via_path.as_deref())?);
+    for (value, bytes) in &writes {
+        via.transact(&via::set_lighting(*value, bytes)).map_err(|e| format!("Changing the lighting failed: {}", describe(&e)))?;
+    }
+    via.transact(&via::save_lighting()).map_err(|e| format!("Saving the lighting failed: {}", describe(&e)))?;
+    Ok(())
+}
+
 fn open(api: &HidApi, path: Option<&str>) -> Result<HidDevice, String> {
     let path = path.ok_or("interface missing")?;
     let path = CString::new(path).map_err(|e| e.to_string())?;
@@ -366,6 +523,7 @@ fn open(api: &HidApi, path: Option<&str>) -> Result<HidDevice, String> {
 /// clock sync with selector repair (Gate B) when `auto_sync` allows it.
 fn connect(api: &HidApi, kb: &gmk87_hid::KeyboardFound, key: (u16, String), auto_sync: bool, unstable: bool) -> Session {
     let mut s = Session {
+        link: Link::Cable,
         key,
         via_path: kb.via_path().map(str::to_owned),
         line: None,
@@ -525,11 +683,11 @@ fn keymap_job(api: &HidApi, s: &mut Session, job: &KeymapJob) -> KeymapResult {
         return Ok((protocol, current));
     }
 
-    if s.line.is_none() {
+    if !s.writable() {
         return Err("This firmware is read-only in this version of the app.".into());
     }
     if s.unstable {
-        return Err("The keyboard keeps reconnecting, so changes are paused. Check the cable and wait a minute.".into());
+        return Err("The keyboard keeps reconnecting, so changes are paused. Check the connection and wait a minute.".into());
     }
     let locked = current.locked(numbering);
     let mut projected = current.clone();
@@ -567,5 +725,34 @@ fn describe(e: &ChannelError) -> String {
         }
         ChannelError::Timeout { .. } => format!("{e}. Is VIA or the vendor app open? Close them and refresh"),
         _ => e.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_via_lighting_goes_over_the_receiver() {
+        let ok = SettingsPatch { effect: Some(1), brightness: Some(12), speed: Some(3), color: Some([0, 0, 255]), ..Default::default() };
+        let w = via_lighting_writes(&ok).unwrap();
+        assert_eq!(
+            w,
+            vec![
+                (LightingValue::Effect, vec![1]),
+                (LightingValue::Brightness, vec![9]),
+                (LightingValue::Speed, vec![3]),
+                (LightingValue::Color, vec![171, 255]),
+            ]
+        );
+        for bad in [
+            SettingsPatch { rainbow: Some(true), ..Default::default() },
+            SettingsPatch { logo_mode: Some(1), ..Default::default() },
+            SettingsPatch { win_lock: Some(true), ..Default::default() },
+            SettingsPatch { reverse_direction: Some(true), ..Default::default() },
+            SettingsPatch { screen_source: Some("clock".into()), ..Default::default() },
+        ] {
+            assert!(via_lighting_writes(&bad).is_err());
+        }
     }
 }

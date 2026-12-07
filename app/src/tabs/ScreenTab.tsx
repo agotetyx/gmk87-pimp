@@ -27,7 +27,9 @@ const SOURCES: { value: string; label: string }[] = [
 ];
 
 export function ScreenTab({ status }: { status: DeviceStatus }) {
-  const connected = status.state === "connected" ? status : null;
+  // The Screen needs the vendor channel, which the app opens only over the cable.
+  const connected = status.state === "connected" && status.link === "cable" ? status : null;
+  const wireless = status.state === "connected" && status.link === "receiver";
   const settings = connected?.settings ?? null;
 
   const [designs, setDesigns] = useState<Design[]>([]);
@@ -112,7 +114,13 @@ export function ScreenTab({ status }: { status: DeviceStatus }) {
 
   return (
     <div className="stack wide">
-      {!connected && <p className="note">Connect the keyboard with its cable to send designs. You can still build your Library.</p>}
+      {!connected && (
+        <p className="note">
+          {wireless
+            ? "Connected over 2.4 GHz: sending designs and choosing what the screen shows need the cable. You can still build your Library."
+            : "Connect the keyboard with its cable to send designs. You can still build your Library."}
+        </p>
+      )}
 
       {connected && (
         <section className="card">

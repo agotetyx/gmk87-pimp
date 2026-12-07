@@ -7,7 +7,7 @@ mockWindows("main");
 const view = await (await fetch("/.preview/view.json")).json();
 mockIPC((cmd) => {
   if (cmd === "get_status")
-    return { state: "connected", firmware: "V0112", viaProtocol: 11, writable: true, selectorRepaired: false, settings: null, lastClockSync: null, unstable: false, busy: false, upload: null, error: null };
+    return { state: "connected", link: new URLSearchParams(location.search).get("link") ?? "cable", firmware: "V0112", viaProtocol: 11, writable: true, selectorRepaired: false, settings: null, lastClockSync: null, unstable: false, busy: false, upload: null, error: null };
   if (cmd === "read_keymap") return view;
   if (cmd === "plugin:event|listen") return 1;
   return null;
