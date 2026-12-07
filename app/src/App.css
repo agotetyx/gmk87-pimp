@@ -157,3 +157,6 @@ button.link { border: none; background: none; padding: 0; color: var(--accent); 
 @media (prefers-color-scheme: dark) {
   .tag { background: #3a3a40; color: #bbb; }
 }
+
+.info-bar { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.info-icon { font-size: 15px; line-height: 1.3; }

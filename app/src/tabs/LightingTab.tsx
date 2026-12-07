@@ -76,13 +76,14 @@ export function LightingTab({ status }: { status: DeviceStatus }) {
     <div className="stack">
       <StatusLine saving={dirty || connected.busy} error={connected.error} unstable={connected.unstable} />
       {wireless && (
-        <p className="note">
-          Connected over 2.4 GHz. The keyboard can't report its lighting wirelessly, so{" "}
-          {remembered?.readAt
-            ? `this shows what the app last read over the cable (${new Date(remembered.readAt).toLocaleString()}), plus changes made here.`
-            : "until the app reads it once over the cable, these are defaults, plus changes made here."}{" "}
-          Rainbow, direction, the Logo Bar and Win-lock need the cable.
-        </p>
+        <div className="info-bar" role="status">
+          <span className="info-icon" aria-hidden>ⓘ</span>
+          <div>
+            Connected via 2.4 GHz receiver.
+            <br />
+            Logo Bar, direction, rainbow and Win-lock require a wired connection.
+          </div>
+        </div>
       )}
 
       <section className="card">
