@@ -61,13 +61,13 @@ pub fn run() {
             app.manage(library::Library::open(&data_dir)?);
             let status_item = MenuItem::with_id(app, "status", status_line(&DeviceStatus::Disconnected), false, None::<&str>)?;
             let sync = MenuItem::with_id(app, "sync", "Sync clock", true, None::<&str>)?;
-            let open = MenuItem::with_id(app, "open", "Open Keyboard Pimp", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", "Open GMK87 Pimp", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&status_item, &sync, &open, &quit])?;
 
             TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().expect("app icon").clone())
-                .tooltip("Keyboard Pimp")
+                .tooltip("GMK87 Pimp")
                 .menu(&menu)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "sync" => app.state::<DeviceHandle>().send(Request::SyncClock),

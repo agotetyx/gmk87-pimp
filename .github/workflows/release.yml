@@ -44,7 +44,7 @@ jobs:
         with:
           projectPath: app
           tagName: ${{ github.ref_name }}
-          releaseName: Keyboard Pimp ${{ github.ref_name }}
+          releaseName: GMK87 Pimp ${{ github.ref_name }}
           releaseBody: |
             Download the `.dmg` (Mac) or `.msi` (Windows) below. Install steps: see the README.
           releaseDraft: true

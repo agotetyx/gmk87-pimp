@@ -1,4 +1,4 @@
-# Keyboard Pimp
+# GMK87 Pimp
 
 A macOS and Windows app for the **Zuoya GMK87** keyboard: lighting, the little screen, the clock and the keymap. It replaces the vendor's Windows-only tools, works on the keyboard's **stock firmware**, and never flashes it.
 
@@ -8,7 +8,7 @@ A macOS and Windows app for the **Zuoya GMK87** keyboard: lighting, the little s
 
 Download the latest build from [**Releases**](https://github.com/agotetyx/keyboard-pimp/releases).
 
-**Mac** (Apple Silicon and Intel): open the `.dmg` and drag **Keyboard Pimp** to Applications. The app isn't signed by Apple, so the first time:
+**Mac** (Apple Silicon and Intel): open the `.dmg` and drag **GMK87 Pimp** to Applications. The app isn't signed by Apple, so the first time:
 1. Open it once; macOS says it can't verify the developer. Click **Done**.
 2. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**, then confirm.
 
@@ -18,7 +18,7 @@ After that it opens normally.
 
 Before you start, **quit VIA, the vendor's Image Custom Tool and anything else that talks to the keyboard**. Only one app can use it at a time.
 
-Closing the window keeps Keyboard Pimp in the menu bar / system tray (its menu has **Sync clock**). Use **Quit** there to exit. It doesn't start at login.
+Closing the window keeps GMK87 Pimp in the menu bar / system tray (its menu has **Sync clock**). Use **Quit** there to exit. It doesn't start at login.
 
 ## What works on each connection
 
@@ -52,7 +52,7 @@ The app talks only to a keyboard named "ZUOYA GMK87" and only through its settin
 - **"Didn't answer" or timeouts:** quit VIA and the vendor tools, then unplug and replug.
 - **"Keeps reconnecting, changes paused":** plug the cable straight into the computer, not a hub.
 - **2.4 GHz not answering:** press a key to wake the keyboard and check it's in 2.4 GHz mode (**Fn + R**; Bluetooth 1–3 are Fn + Q / W / E).
-- **Mac says the app "is damaged":** run `xattr -dr com.apple.quarantine "/Applications/Keyboard Pimp.app"` in Terminal, then open it again.
+- **Mac says the app "is damaged":** run `xattr -dr com.apple.quarantine "/Applications/GMK87 Pimp.app"` in Terminal, then open it again.
 - **Lost your Fn key:** open the Keymap tab and use **Reset to Original**.
 
 ## For developers

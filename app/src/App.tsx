@@ -42,7 +42,7 @@ export default function App() {
   return (
     <div className="app">
       <header>
-        <h1>Keyboard Pimp</h1>
+        <h1>GMK87 Pimp</h1>
         <span className={`badge ${status.state}`}>{badge}</span>
       </header>
       <nav>
