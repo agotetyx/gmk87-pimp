@@ -197,6 +197,7 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
   - **Brightness** 0/9 toggles: the keys went dark and bright. Works.
   - **Speed** 9 → 0 on Wave: slow to fast. Works.
   - **Colour** (hue/sat) red, green, blue: no visible change, because the Keyboard's rainbow flag (block offset 5) was on. **Saturation 0 (white) turned the rainbow Wave solid white**, so the colour write reaches the Keyboard and saturation applies even under rainbow; hue is hidden while rainbow is on. Rainbow itself can only be turned off over the cable.
+- **Gate L (2026-12-19, cable):** effect Light, rainbow off, white (set in the app over the cable), then VIA colour hue 0 / sat 255 and hue 171 / sat 255 through the cable's VIA interface: the owner saw red, then blue. **VIA hue works on the GMK87 V0112**, so it does not share the Crush 80's stock hue bug, and the wireless colour picker is kept. At Gate J, rainbow was what hid the hue.
 
 ## 7c. Bluetooth (owner's Keyboard, 2026-12-19, enumeration only)
 

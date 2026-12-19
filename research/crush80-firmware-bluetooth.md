@@ -16,3 +16,5 @@ Static analysis only; nothing was run or flashed and nothing was sent to any key
 ## Related: VIA colour (hue) on this firmware family
 
 The Crush 80 project documents a stock bug: the VIA colour handler (`0xDA20` in that image) stores the hue byte but doesn't convert it to RGB, so **hue set over VIA has no visible effect** (their patch fixes it). The GMK87 showed the same symptom at Gate J, which we attributed to rainbow being on. If the GMK87 shares the bug, the wireless colour picker can't change the hue. Settle it on the owner's keyboard with one gate: rainbow off over the cable, then a VIA hue change.
+
+**Settled at Gate L (2026-12-19):** the GMK87 V0112 shows VIA hue correctly (red, then blue, with rainbow off). It does not have the Crush 80 bug.

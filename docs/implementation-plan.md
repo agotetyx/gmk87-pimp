@@ -122,6 +122,8 @@ Decisions (owner, 2026-12-07):
 | E | One keycode write | Low; tested by GMK87Control | Write the original keycode back |
 | F–H | VIA reads, a key write, an effect write through the Receiver | Low; phantom keystrokes watched for | Restore the key / effect |
 | J | VIA brightness, speed, colour writes through the Receiver | Low | Set them back |
+| K | Bluetooth GATT service discovery (look only) | None | n/a |
+| L | VIA colour writes through the cable, rainbow off | Low | Set the colour back |
 
 ## Not in v1
 
