@@ -203,6 +203,7 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
 - **No VIA (`0xFF60`) and no vendor channel (`0xFF1C`).** `0xFF01` belongs to the same device as the keyboard, so macOS would require Input Monitoring to open it, and its protocol is unknown. Nothing published (gmk87-mods, gmk87-node, GMK87Control) documents control over Bluetooth; gmk87-node states Bluetooth does not work for configuration.
 - macOS lists two pairings named "ZUOYA GMK87-1" with addresses `D1:01:…` and `D1:02:…`; whether the name number always equals the Bluetooth slot is unconfirmed.
 - The app recognises it, shows the number from the name, and opens nothing.
+- **Gate K (2026-12-19, GATT discovery only; nothing read, written or subscribed):** CoreBluetooth sees three services: Device Information `0x180A` (PnP ID), Battery `0x180F` (Battery Level: read, notify) and the **Telink OTA service** `00010203-0405-0607-0809-0A0B0C0D1912` (characteristic `…0D2B12` read/write-without-response, and `6971656B-676E-6179-6971-656B676E6179` read, ASCII "iqekgnay…"). The HID service `0x1812` is hidden from apps by macOS. **No custom configuration service.** The OTA service is firmware update: never touched (ADR 0003). macOS's `ioreg` does not report this keyboard's battery.
 
 ## 8. Open points (resolved during the build, with approval)
 
