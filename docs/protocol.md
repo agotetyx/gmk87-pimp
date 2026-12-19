@@ -207,6 +207,8 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
 - The app recognises it, shows the number from the name, and opens nothing.
 - **Gate K (2026-12-19, GATT discovery only; nothing read, written or subscribed):** CoreBluetooth sees three services: Device Information `0x180A` (PnP ID), Battery `0x180F` (Battery Level: read, notify) and the **Telink OTA service** `00010203-0405-0607-0809-0A0B0C0D1912` (characteristic `…0D2B12` read/write-without-response, and `6971656B-676E-6179-6971-656B676E6179` read, ASCII "iqekgnay…"). The HID service `0x1812` is hidden from apps by macOS. **No custom configuration service.** The OTA service is firmware update: never touched (ADR 0003). macOS's `ioreg` does not report this keyboard's battery.
 
+- **Sibling firmware (Crush 80, static analysis, research/crush80-firmware-bluetooth.md):** `0xFF01` is one 4-byte Feature report (ID 5) whose value no code reads and whose GATT entry has no write callback. **Bluetooth is not a configuration channel on this firmware family.** The app treats Bluetooth as detect-only.
+
 ## 8. Open points (resolved during the build, with approval)
 
 1. ~~First Upload on V0112.~~ Confirmed at Gate D.
