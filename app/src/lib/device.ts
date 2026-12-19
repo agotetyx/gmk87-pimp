@@ -23,6 +23,8 @@ export interface SettingsView {
 
 export type DeviceStatus =
   | { state: "disconnected" }
+  /** On Bluetooth the keyboard offers no settings channel: nothing can be read or changed. */
+  | { state: "bluetooth"; slot: number }
   | {
       state: "connected";
       /** "receiver": 2.4 GHz, VIA only (keymap and Key Lighting effect/brightness/speed/colour). */

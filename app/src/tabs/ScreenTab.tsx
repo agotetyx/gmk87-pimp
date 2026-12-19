@@ -118,7 +118,11 @@ export function ScreenTab({ status }: { status: DeviceStatus }) {
         <div className="info-bar" role="status">
           <span className="info-icon" aria-hidden>ⓘ</span>
           <div>
-            {wireless ? "Connected via 2.4 GHz receiver." : "Keyboard not connected."}
+            {wireless
+              ? "Connected via 2.4 GHz receiver."
+              : status.state === "bluetooth"
+                ? `Connected via Bluetooth ${status.slot}.`
+                : "Keyboard not connected."}
             <br />
             Screen uploads and display settings require a wired connection. You can still build your Library.
           </div>

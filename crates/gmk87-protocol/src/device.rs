@@ -5,6 +5,9 @@ pub const PRODUCT_ID_CABLE: u16 = 0x5055;
 pub const PRODUCT_ID_RECEIVER: u16 = 0x5088;
 /// The cable product string. The IDs above are shared by other brands' boards.
 pub const PRODUCT_NAME: &str = "ZUOYA GMK87";
+/// Over Bluetooth (LE) the Keyboard uses other IDs and names itself "ZUOYA GMK87-<n>".
+pub const BLUETOOTH_VENDOR_ID: u16 = 0x245A;
+pub const BLUETOOTH_PRODUCT_ID: u16 = 0x8276;
 
 pub const USAGE_PAGE_VENDOR: u16 = 0xFF1C;
 pub const USAGE_VENDOR: u16 = 0x92;
@@ -20,10 +23,17 @@ pub enum Connection {
     Cable,
     /// The 2.4 GHz Receiver: the app opens only its VIA interface (ADR 0003).
     Receiver,
+    /// Bluetooth, with the number from its name ("ZUOYA GMK87-1" → 1). Never opened: it offers
+    /// neither VIA nor the vendor channel (protocol.md §7c).
+    Bluetooth(u8),
 }
 
 /// Classifies a HID device from its USB descriptor. `None` means "not ours, ignore it".
 pub fn classify(vendor_id: u16, product_id: u16, product: Option<&str>) -> Option<Connection> {
+    if (vendor_id, product_id) == (BLUETOOTH_VENDOR_ID, BLUETOOTH_PRODUCT_ID) {
+        let n = product?.trim().strip_prefix(PRODUCT_NAME)?.strip_prefix('-')?.parse().ok()?;
+        return Some(Connection::Bluetooth(n));
+    }
     if vendor_id != VENDOR_ID {
         return None;
     }
@@ -99,6 +109,9 @@ mod tests {
         assert_eq!(classify(0x320F, 0x5055, Some("Kreo Hive")), None, "same IDs, other brand");
         assert_eq!(classify(0x320F, 0x5055, None), None);
         assert_eq!(classify(0x320F, 0x5088, Some("Wireless Gaming Keyboard")), Some(Connection::Receiver));
+        assert_eq!(classify(0x245A, 0x8276, Some("ZUOYA GMK87-1")), Some(Connection::Bluetooth(1)));
+        assert_eq!(classify(0x245A, 0x8276, Some("ZUOYA GMK87-3")), Some(Connection::Bluetooth(3)));
+        assert_eq!(classify(0x245A, 0x8276, Some("Other Keyboard")), None);
         assert_eq!(classify(0x1234, 0x5055, Some("ZUOYA GMK87")), None);
     }
 

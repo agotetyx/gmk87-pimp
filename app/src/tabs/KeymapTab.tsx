@@ -208,7 +208,9 @@ export function KeymapTab({ status, onDirtyChange }: Props) {
     }
     return (
       <div className="stack wide">
-        <p className="note">The keyboard isn't connected (cable or 2.4 GHz receiver), so editing is off. The Key Tester uses the keymap read last time.</p>
+        <p className="note">{status.state === "bluetooth"
+          ? `Connected via Bluetooth ${status.slot}: the keymap can't be changed over Bluetooth, so editing is off.`
+          : "The keyboard isn't connected (cable or 2.4 GHz receiver), so editing is off."} The Key Tester uses the keymap read last time.</p>
         <KeyTester view={cached} label={(c) => cached.labels[c] ?? `0x${c.toString(16).toUpperCase().padStart(4, "0")}`} />
       </div>
     );

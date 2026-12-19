@@ -70,6 +70,14 @@ impl Discovery {
         if rx.next().is_some() { None } else { first }
     }
 
+    /// The Bluetooth slot of a Keyboard connected over Bluetooth, if any.
+    pub fn bluetooth_slot(&self) -> Option<u8> {
+        self.keyboards.iter().find_map(|k| match k.connection {
+            Connection::Bluetooth(n) => Some(n),
+            _ => None,
+        })
+    }
+
     pub fn receiver_only(&self) -> bool {
         !self.keyboards.is_empty() && self.keyboards.iter().all(|k| k.connection == Connection::Receiver)
     }
@@ -115,7 +123,9 @@ pub fn group(raw: impl IntoIterator<Item = RawInterface>) -> Discovery {
             usage_page: r.usage_page,
             usage: r.usage,
             interface_number: r.interface_number,
-            path: device::may_open(r.usage_page, r.usage).then(|| r.path.clone()),
+            // Nothing is ever opened over Bluetooth.
+            path: (!matches!(connection, Connection::Bluetooth(_)) && device::may_open(r.usage_page, r.usage))
+                .then(|| r.path.clone()),
         };
         match keyboards.iter_mut().find(|(k, _)| *k == key) {
             Some((_, kb)) => {
@@ -197,6 +207,18 @@ mod tests {
         let updater = kb.interfaces.iter().find(|i| i.usage_page == 0xFFEF).unwrap();
         assert_eq!(updater.path, None, "firmware updater path is never exposed");
         assert_eq!(kb.firmware_label(), "V0112");
+    }
+
+    #[test]
+    fn bluetooth_is_recognised_and_never_opened() {
+        let mut r = raw(0x8276, "ZUOYA GMK87-2", 0xFF01, 0x01, -1);
+        r.vendor_id = 0x245A;
+        let mut via_like = raw(0x8276, "ZUOYA GMK87-2", 0xFF60, 0x61, -1);
+        via_like.vendor_id = 0x245A;
+        let d = group(vec![r, via_like]);
+        assert_eq!(d.bluetooth_slot(), Some(2));
+        assert!(d.keyboards[0].interfaces.iter().all(|i| i.path.is_none()));
+        assert!(d.cable().is_none() && d.receiver().is_none());
     }
 
     #[test]

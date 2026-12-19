@@ -196,6 +196,14 @@ Clock sync = read the block, set bytes 35–41 from local time, write the block.
   - **Speed** 9 → 0 on Wave: slow to fast. Works.
   - **Colour** (hue/sat) red, green, blue: no visible change, because the Keyboard's rainbow flag (block offset 5) was on. **Saturation 0 (white) turned the rainbow Wave solid white**, so the colour write reaches the Keyboard and saturation applies even under rainbow; hue is hidden while rainbow is on. Rainbow itself can only be turned off over the cable.
 
+## 7c. Bluetooth (owner's Keyboard, 2026-12-19, enumeration only)
+
+- On Bluetooth 1 the Keyboard is a **Bluetooth LE** HID device with **other IDs**: VID `0x245A`, PID `0x8276`, bcd `0x0001`, product "ZUOYA GMK87-1", empty manufacturer.
+- Collections: keyboard (`0x01`/`0x06`), consumer (`0x0C`/`0x01`), system control (`0x01`/`0x80`), mouse (`0x01`/`0x02`), pointer (`0x01`/`0x01`) and an unknown vendor page **`0xFF01`/`0x01`**.
+- **No VIA (`0xFF60`) and no vendor channel (`0xFF1C`).** `0xFF01` belongs to the same device as the keyboard, so macOS would require Input Monitoring to open it, and its protocol is unknown. Nothing published (gmk87-mods, gmk87-node, GMK87Control) documents control over Bluetooth; gmk87-node states Bluetooth does not work for configuration.
+- macOS lists two pairings named "ZUOYA GMK87-1" with addresses `D1:01:…` and `D1:02:…`; whether the name number always equals the Bluetooth slot is unconfirmed.
+- The app recognises it, shows the number from the name, and opens nothing.
+
 ## 8. Open points (resolved during the build, with approval)
 
 1. ~~First Upload on V0112.~~ Confirmed at Gate D.

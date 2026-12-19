@@ -3,6 +3,7 @@ import {
   DEFAULT_SETTINGS, DeviceStatus, EFFECTS, LOGO_COLORS, LOGO_MODES, SettingsPatch, SettingsView, applySettings,
   rememberWirelessChange, rememberedSettings,
 } from "../lib/device";
+import { BLUETOOTH_DETAIL, InfoBar } from "../components/InfoBar";
 
 /** Raw speed is 0 = fastest … 9 = slowest; the slider shows slow → fast. */
 const MAX_SPEED = 9;
@@ -62,6 +63,9 @@ export function LightingTab({ status }: { status: DeviceStatus }) {
   const base = wireless ? assumed : connected?.settings ?? null;
   const { view, change, dirty } = usePendingChanges(base, connected?.busy ?? false, onSend);
 
+  if (status.state === "bluetooth") {
+    return <InfoBar title={`Connected via Bluetooth ${status.slot}.`} detail={BLUETOOTH_DETAIL} />;
+  }
   if (!connected || !view) {
     return <p className="muted">Connect the keyboard with its cable or its 2.4 GHz receiver to change lighting.</p>;
   }

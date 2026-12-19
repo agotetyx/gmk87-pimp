@@ -1,6 +1,14 @@
 import { DeviceStatus, EFFECTS, SCREEN_SOURCES, refresh, syncClock } from "../lib/device";
 
 export function DeviceTab({ status }: { status: DeviceStatus }) {
+  if (status.state === "bluetooth") {
+    return (
+      <Empty
+        title={`Connected via Bluetooth ${status.slot}`}
+        body="Settings can't be changed over Bluetooth: the keyboard doesn't offer a settings channel there. Use the 2.4 GHz receiver or a cable."
+      />
+    );
+  }
   if (status.state === "disconnected") {
     return <Empty title="No GMK87 found" body="Connect the keyboard with its USB cable, or plug in its 2.4 GHz receiver." />;
   }

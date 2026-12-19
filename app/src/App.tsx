@@ -31,7 +31,9 @@ export default function App() {
   };
 
   const badge =
-    status.state !== "connected"
+    status.state === "bluetooth"
+      ? `GMK87 · Bluetooth ${status.slot}`
+      : status.state !== "connected"
       ? "Not connected"
       : status.link === "receiver"
         ? "GMK87 · 2.4 GHz"

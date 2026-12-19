@@ -37,6 +37,8 @@ const STORM_WINDOW: Duration = Duration::from_secs(60);
 pub enum DeviceStatus {
     /// Nothing found.
     Disconnected,
+    /// The Keyboard is on Bluetooth: recognised, but nothing can be sent to it.
+    Bluetooth { slot: u8 },
     /// The Keyboard, by cable or through the 2.4 GHz Receiver.
     #[serde(rename_all = "camelCase")]
     Connected {
@@ -337,10 +339,16 @@ fn poll(
         *session = None;
         match request {
             Some(Request::Upload(job)) => (job.done)(Err("The keyboard isn't connected by cable.".into())),
-            Some(Request::Keymap(job)) => (job.done)(Err("The keyboard isn't connected.".into())),
+            Some(Request::Keymap(job)) => (job.done)(Err(match found.bluetooth_slot() {
+                Some(_) => "The keymap can't be read over Bluetooth. Use the 2.4 GHz receiver or the cable.".into(),
+                None => "The keyboard isn't connected.".into(),
+            })),
             _ => {}
         }
-        return DeviceStatus::Disconnected;
+        return match found.bluetooth_slot() {
+            Some(slot) => DeviceStatus::Bluetooth { slot },
+            None => DeviceStatus::Disconnected,
+        };
     };
 
     let key = match link {
