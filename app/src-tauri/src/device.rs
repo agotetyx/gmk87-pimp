@@ -704,7 +704,7 @@ fn keymap_job(api: &HidApi, s: &mut Session, job: &KeymapJob) -> KeymapResult {
             return Err(format!("There's no key at row {}, column {}.", c.pos.row, c.pos.col));
         }
         if locked.contains(&c.pos) {
-            return Err("That key holds the keyboard's bootloader key and is locked.".into());
+            return Err("That key holds a key that's never written (bootloader or VIA protocol switch), so it's locked.".into());
         }
         if numbering.is_forbidden(c.code) {
             return Err(format!("{} can't be put on a key.", numbering.label(c.code)));

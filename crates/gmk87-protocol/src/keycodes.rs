@@ -108,9 +108,13 @@ static MODERN: Ranges = Ranges {
     mouse_base: 0xCD,
     vendor: &[
         "2.4G mode", "BT 1", "BT 2", "BT 3", "Lock Win key", "Logo LED mode", "Logo LED colour",
-        "Screen page", "Key scan delay", "Screen power", "Vendor 10", "Vendor 11", "Vendor 12",
+        "Screen page", "Key scan delay", "Screen power", "VIA v2/v3 switch", "Vendor 11", "Vendor 12",
     ],
 };
+
+/// V0112's "VIA V2 V3" key (vendor wired V2 JSON, customKeycodes[10]): switches the VIA protocol
+/// the firmware reports, which changes how every key is numbered. Never written, like reset.
+const MODERN_VIA_SWITCH: u16 = 0x7F0A;
 
 /// Vendor keys offered in the picker, with their group (the rest have unknown or risky effects).
 const PICKER_VENDOR: &[(&str, &str)] = &[
@@ -288,7 +292,7 @@ impl Numbering {
     /// Keycodes the app refuses to write, whatever the user picks or a backup holds:
     /// the bootloader jump (ADR 0003).
     pub fn is_forbidden(self, code: u16) -> bool {
-        code == self.r().reset
+        code == self.r().reset || (self == Numbering::Modern && code == MODERN_VIA_SWITCH)
     }
 
     pub fn momentary(self, layer: u8) -> u16 {
@@ -364,6 +368,9 @@ mod tests {
         assert_eq!(m.label(0x7821), "Effect next");
         assert_eq!(m.label(0xB1), "Mail");
         assert_eq!(m.label(0x7F00), "2.4G mode");
+        assert_eq!(m.label(0x7F0A), "VIA v2/v3 switch");
+        assert!(m.is_forbidden(0x7F0A));
+        assert!(!Numbering::Legacy.is_forbidden(0x7F0A));
         assert_eq!(l.label(0x5F80), "2.4G mode");
         assert_eq!(m.label(0x0204), "LSft(A)");
         assert_eq!(m.label(0x7C00), "Reset (bootloader)");

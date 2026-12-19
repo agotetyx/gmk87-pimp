@@ -340,7 +340,8 @@ mod tests {
         let m = Keymap::from_hex(&hex[start..start + BUFFER_LEN * 2]).unwrap();
         let n = Numbering::Modern;
         assert_eq!(m.fn_keys(n), vec![KeyPos { layer: 0, row: 5, col: 10 }]);
-        assert_eq!(m.locked(n), vec![KeyPos { layer: 1, row: 5, col: 8 }], "Fn+Space");
+        // Fn+Space holds the bootloader key; (4,13) on the Fn layer holds the VIA v2/v3 switch.
+        assert_eq!(m.locked(n), vec![KeyPos { layer: 1, row: 4, col: 13 }, KeyPos { layer: 1, row: 5, col: 8 }]);
         assert_eq!(n.label(m.get(KeyPos { layer: 0, row: KNOB_LEFT.0, col: KNOB_LEFT.1 }).unwrap()), "Volume Down");
         let base = factory_base(n);
         for (k, code) in LAYOUT.iter().zip(base) {

@@ -98,7 +98,7 @@ _Avoid_: binding, mapping, action
 The key that reaches Layer 1, where the Keyboard's own controls live (connection mode, lighting); the app won't remove the last one without confirmation.
 
 **Locked Key**:
-A key position the app never changes, because it holds the bootloader key (on the factory Keymap, Fn+Space).
+A key position the app never changes, because it holds a key the app never writes: the bootloader key (Fn+Space on the factory Keymap) or the VIA protocol switch (Fn+(4,13) on the owner's Keymap).
 _Avoid_: protected key, reserved key
 _Avoid_: function key (that means F1–F12), MO(1)
 

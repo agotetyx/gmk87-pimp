@@ -301,7 +301,7 @@ export function KeymapTab({ status, onDirtyChange }: Props) {
                 const isSelected = selected !== null && posKey(selected) === key;
                 return {
                   className: ["key", pending.has(key) ? "pending" : "", isLocked ? "locked" : "", isSelected ? "selected" : ""].join(" "),
-                  title: isLocked ? "Locked: this key holds the keyboard's bootloader key" : label(code),
+                  title: isLocked ? "Locked: " + label(code) + " is never changed by this app" : label(code),
                   onClick: isLocked ? undefined : () => setSelected(isSelected ? null : pos),
                   content: (
                     <>
