@@ -27,11 +27,11 @@ NSGradient(starting: .white, ending: NSColor(red: 0.93, green: 0.92, blue: 1.0, 
 // Legend.
 let para = NSMutableParagraphStyle(); para.alignment = .center
 let attrs: [NSAttributedString.Key: Any] = [
-    .font: NSFont.systemFont(ofSize: 190, weight: .heavy),
+    .font: NSFont.systemFont(ofSize: 210, weight: .heavy),
     .foregroundColor: NSColor(red: 0.30, green: 0.19, blue: 0.72, alpha: 1),
     .paragraphStyle: para,
 ]
-("KP" as NSString).draw(in: NSRect(x: 322, y: 405, width: 380, height: 230), withAttributes: attrs)
+("87" as NSString).draw(in: NSRect(x: 322, y: 405, width: 380, height: 230), withAttributes: attrs)
 
 NSGraphicsContext.current = nil
 try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: out))

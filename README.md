@@ -6,7 +6,7 @@ A macOS and Windows app for the **Zuoya GMK87** keyboard: lighting, the little s
 
 ## Install
 
-Download the latest build from [**Releases**](https://github.com/agotetyx/keyboard-pimp/releases).
+Download the latest build from [**Releases**](https://github.com/agotetyx/gmk87-pimp/releases).
 
 **Mac** (Apple Silicon and Intel): open the `.dmg` and drag **GMK87 Pimp** to Applications. The app isn't signed by Apple, so the first time:
 1. Open it once; macOS says it can't verify the developer. Click **Done**.
