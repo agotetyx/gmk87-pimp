@@ -1,6 +1,6 @@
 [package]
 name = "keyboard-pimp"
-version = "0.1.0"
+version = "0.1.1"
 description = "Configurator for the Zuoya GMK87 keyboard"
 authors = ["agotetyx"]
 edition = "2024"

@@ -100,7 +100,7 @@ export function LightingTab({ status }: { status: DeviceStatus }) {
         </label>
 
         <div className="controls">
-          <Slider label="Brightness" min={0} max={9} value={view.brightness} disabled={locked} onChange={(v) => change({ brightness: v })} />
+          <Slider label="Brightness" min={0} max={9} value={view.brightness} disabled={locked} ends={["Off", "Max"]} onChange={(v) => change({ brightness: v })} />
           <Slider
             label="Speed" min={0} max={MAX_SPEED} value={MAX_SPEED - Math.min(view.speed, MAX_SPEED)} disabled={locked}
             ends={["Slow", "Fast"]} onChange={(v) => change({ speed: MAX_SPEED - v })}
